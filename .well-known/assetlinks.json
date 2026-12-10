@@ -3,6 +3,6 @@
   "target": {
     "namespace": "android_app",
     "package_name": "io.github.aboserag925_alt.tawtheeq",
-    "sha256_cert_fingerprints": ["REPLACE_WITH_SHA256_FROM_PLAY_CONSOLE"]
+    "sha256_cert_fingerprints": ["D6:00:72:53:3E:F0:EA:E3:EE:98:22:36:29:CF:EA:F5:1E:29:5F:16:33:8C:94:B9:7A:C9:3C:75:88:53:F3:B9"]
   }
 }]
