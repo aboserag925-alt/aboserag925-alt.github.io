@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دراية الرجال الحديثة — معاينة ويب</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <p class="eyebrow">معاينة خاصة للمراجعة — ليست نشرًا عامًا</p>
+    <h1>دراية الرجال الحديثة</h1>
+    <p class="subtitle">مكتبة إبراهيم جفجاف · نموذج ويب من السورس المستخرج</p>
+  </div>
+  <button id="bookmarksBtn" class="ghost" type="button">الصفحات المحفوظة <span id="bookmarkCount">0</span></button>
+</header>
+
+<main>
+  <section class="panel search-panel" aria-labelledby="searchTitle">
+    <h2 id="searchTitle">البحث المتقدم</h2>
+    <form id="searchForm">
+      <label>كلمات البحث
+        <input id="query" type="search" placeholder="مثال: سلمان الفارسي" autocomplete="off">
+      </label>
+      <label>استبعاد كلمات
+        <input id="exclude" type="search" placeholder="كلمات تمنع ظهور النتيجة فعليًا" autocomplete="off">
+      </label>
+      <fieldset>
+        <legend>طريقة البحث</legend>
+        <label class="inline"><input type="radio" name="mode" value="all" checked> كل الكلمات</label>
+        <label class="inline"><input type="radio" name="mode" value="any"> أي كلمة</label>
+        <label class="inline"><input type="radio" name="mode" value="phrase"> عبارة مطابقة</label>
+      </fieldset>
+      <fieldset>
+        <legend>الأقسام</legend>
+        <label class="inline"><input type="checkbox" name="section" value="hadith" checked> كتب الحديث</label>
+        <label class="inline"><input type="checkbox" name="section" value="rijal" checked> كتب الرجال</label>
+        <label class="inline"><input type="checkbox" name="section" value="sunni" checked> رواة أهل السنة</label>
+      </fieldset>
+      <button class="primary" type="submit">ابحث</button>
+      <p class="hint" id="dataHint">جاري تحميل فهرس البيانات الكاملة…</p>
+    </form>
+  </section>
+
+  <section class="layout">
+    <section class="panel results-panel" aria-labelledby="resultsTitle">
+      <div class="panel-head"><h2 id="resultsTitle">النتائج</h2><span id="resultCount"></span></div>
+      <div id="groupSummary" class="group-summary" hidden></div>
+      <nav id="paginationTop" class="pagination" aria-label="صفحات النتائج" hidden></nav>
+      <div id="results" class="results"><p class="empty">اكتب كلمة وابحث لعرض النتائج مع تمييز مواضع المطابقة.</p></div>
+      <nav id="paginationBottom" class="pagination" aria-label="صفحات النتائج" hidden></nav>
+    </section>
+
+    <article class="panel reader" aria-labelledby="readerTitle">
+      <div class="book-meta">
+        <div class="cover" aria-hidden="true">دراية<br>الرجال</div>
+        <div>
+          <p id="readerSection" class="eyebrow">صفحة القراءة</p>
+          <h2 id="readerTitle">اختر نتيجة للقراءة</h2>
+          <dl>
+            <div><dt>الكتاب</dt><dd id="metaBook">—</dd></div>
+            <div><dt>الجزء</dt><dd id="metaPart">—</dd></div>
+            <div><dt>الصفحة</dt><dd id="metaPage">—</dd></div>
+            <div><dt>الطبعة</dt><dd id="metaEdition">بيانات الطبعة غير متوفرة في المستخرج</dd></div>
+          </dl>
+        </div>
+      </div>
+      <div class="reader-tools">
+        <button id="saveBtn" type="button" disabled>حفظ الصفحة</button>
+        <button id="fullBookBtn" type="button" disabled>فتح الكتاب كاملًا</button>
+        <button id="prevBtn" type="button" disabled>السابق</button>
+        <button id="nextBtn" type="button" disabled>التالي</button>
+        <label>حجم الخط <input id="fontSize" type="range" min="18" max="30" value="22"></label>
+      </div>
+      <div id="bookPages" class="book-pages" hidden></div>
+      <div id="readerText" class="reader-text">ستظهر هنا صفحة الكتاب بنص هادئ وموضع مميز عند القدوم من البحث.</div>
+    </article>
+  </section>
+</main>
+<footer>معاينة محلية للمراجعة فقط · لا نشر عام ولا إرسال لإبراهيم قبل موافقة محمد</footer>
+<script src="search.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
