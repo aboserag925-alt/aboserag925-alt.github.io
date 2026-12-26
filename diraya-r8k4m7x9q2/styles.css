@@ -136,3 +136,20 @@ select,input[type=number]{width:100%;min-width:0;margin-top:.35rem;padding:.75re
   .isnad-arrow{display:none}
   .narrator-actions button{flex:1 1 44%;min-height:48px}
 }
+
+.rijal-panel{margin-top:1rem}
+.rijal-panel form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.8rem;align-items:end;margin-top:.7rem}
+.rijal-panel form>*{min-width:0}
+.rijal-candidates{display:grid;gap:.5rem;margin-top:.8rem}
+.rijal-candidate{text-align:right;width:100%;color:var(--ink);background:white;line-height:1.85;overflow-wrap:anywhere}
+.rijal-page{border:1px solid var(--line);background:#fffdf6;border-radius:14px;padding:.9rem;margin-top:.9rem;min-width:0}
+.rijal-page h3{margin:.15rem 0 .5rem;color:var(--accent);line-height:1.7}
+.rijal-source{border:1px solid var(--line);background:white;border-radius:12px;padding:.8rem;margin:.7rem 0;min-width:0}
+.rijal-source h4{margin:.1rem 0 .4rem;line-height:1.8;overflow-wrap:anywhere}
+.rijal-text{white-space:pre-wrap;line-height:2;overflow-wrap:anywhere;max-height:60vh;overflow:auto;border-top:1px solid var(--line);padding-top:.6rem}
+.rijal-mentions{display:grid;gap:.5rem;margin-top:.6rem}
+@media(max-width:640px){
+  .rijal-panel form{grid-template-columns:minmax(0,1fr);gap:.7rem}
+  .rijal-candidate{min-height:52px}
+  .rijal-page{padding:.75rem}
+}

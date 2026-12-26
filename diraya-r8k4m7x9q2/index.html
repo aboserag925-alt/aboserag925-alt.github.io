@@ -45,6 +45,20 @@
     </form>
   </section>
 
+  <section class="panel rijal-panel" aria-labelledby="rijalTitle">
+    <div class="panel-head"><h2 id="rijalTitle">الكتب الرجالية الشيعية — مدخل واحد مجمّع</h2><span id="rijalHint">ابحث باسم الراوي</span></div>
+    <p class="hint">الكتب الرجالية مفهرسة بأسماء الرواة. ابحث بالاسم لتصل إلى صفحة راوٍ واحدة تجمع ترجماته ذات العنوان الصريح بمصادرها، ومواضع ذكر اسمه كاملًا في كتب الرجال، مع تنبيه عند اشتراك الاسم أو تشابهه.</p>
+    <form id="rijalForm">
+      <label>اسم الراوي
+        <input id="rijalQuery" type="search" value="سلمان الفارسي" placeholder="مثال: سلمان الفارسي" autocomplete="off">
+      </label>
+      <button class="primary" type="submit">ابحث في الرجال</button>
+    </form>
+    <div id="rijalBooks" class="group-summary" hidden></div>
+    <div id="rijalCandidates" class="rijal-candidates"></div>
+    <section id="rijalPage" class="rijal-page" hidden aria-live="polite"></section>
+  </section>
+
   <section class="panel browse-panel" aria-labelledby="browseTitle">
     <div class="panel-head"><h2 id="browseTitle">تصفح الكتب والأجزاء والصفحات</h2><span id="browseHint">اختر كتابًا ثم جزءًا وصفحة</span></div>
     <form id="browseForm">

@@ -279,6 +279,61 @@
       verdict: verdicts.length === 1 ? verdicts[0] : 'غير محسوم',
       candidates: top};
   }
+
+  // --- مدخل واحد مجمّع للكتب الرجالية الشيعية وصفحة الراوي ---
+  const RIJAL_JUNK_KEYS = new Set(['والاستبصار', 'والتهذيب', 'الا ان فيه',
+    'قوله اعلي الله مقامه', 'رجال النجاشي ص', '']);
+  function rijalEntries(narratorData) {
+    const books = (narratorData && narratorData.books) || [];
+    return ((narratorData && narratorData.entries) || []).map(e => ({
+      i: e[0], title: e[1], book: books[e[2]] || '', part: e[3],
+      page: e[4], verdict: e[5], evidence: e[6] || '', key: nameKey(e[1])
+    })).filter(e => e.key.length >= 3 && !RIJAL_JUNK_KEYS.has(e.key)
+      && e.key.split(' ').length <= 10 && !/^باب\s/.test(e.key));
+  }
+  function rijalBookStats(narratorData) {
+    const entries = rijalEntries(narratorData);
+    return ((narratorData && narratorData.books) || []).map(book => ({
+      book, entries: entries.filter(e => e.book === book).length
+    })).sort((a, b) => (BOOK_PRIORITY[a.book] ?? 99) - (BOOK_PRIORITY[b.book] ?? 99));
+  }
+  function verdictSummary(entries) {
+    const known = [...new Set(entries.map(e => e.verdict)
+      .filter(v => v && v !== 'غير محسوم'))];
+    if (!known.length) return 'غير محسوم';
+    if (known.length === 1) return known[0];
+    return 'أحكام متعددة';
+  }
+  function searchRijalNarrators(query, narratorData, limit) {
+    const key = nameKey(query);
+    if (key.length < 3) return [];
+    const qTokens = key.split(' ');
+    const groups = new Map();
+    for (const entry of rijalEntries(narratorData)) {
+      let score = 0;
+      if (entry.key === key) score = 100;
+      else if (entry.key.startsWith(key + ' ')) score = 80;
+      else if (qTokens.every(t => entry.key.split(' ').includes(t))) score = 60;
+      else if (entry.key.startsWith(qTokens[0] + ' ')) score = 35;
+      else if (entry.key.includes(key)) score = 25;
+      if (!score) continue;
+      if (!groups.has(entry.key)) groups.set(entry.key, {key: entry.key, entries: [], score: 0});
+      const group = groups.get(entry.key);
+      group.entries.push(entry);
+      group.score = Math.max(group.score, score);
+    }
+    return [...groups.values()].map(group => {
+      group.entries.sort((a, b) =>
+        (BOOK_PRIORITY[a.book] ?? 99) - (BOOK_PRIORITY[b.book] ?? 99) || a.i - b.i);
+      const titles = group.entries.map(e => e.title);
+      group.name = titles.sort((a, b) => a.length - b.length)[0];
+      group.books = [...new Set(group.entries.map(e => e.book))];
+      group.verdict = verdictSummary(group.entries);
+      group.ambiguous = group.entries.length > 1;
+      return group;
+    }).sort((a, b) => b.score - a.score || b.entries.length - a.entries.length
+      || a.name.length - b.name.length).slice(0, limit || 30);
+  }
   function browseTarget(browse, section, title, part, page) {
     const book = ((browse && browse.books) || [])
       .find(b => b.section === section && b.title === title);
@@ -303,5 +358,6 @@
   return {normalize, terms, escapeHtml, highlight, snippet, search, toggleBookmark, bookmarks,
     decodePostings, expandTerm, shardKey, resolveShardKey, termIds, indexSearch,
     paginate, bookForId, summarizeHits, groupRecords,
-    nameKey, cleanNarratorName, extractIsnads, matchNarrator, browseTarget};
+    nameKey, cleanNarratorName, extractIsnads, matchNarrator, browseTarget,
+    rijalEntries, rijalBookStats, verdictSummary, searchRijalNarrators};
 });
