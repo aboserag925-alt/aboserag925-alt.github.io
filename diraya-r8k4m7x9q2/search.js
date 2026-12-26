@@ -247,7 +247,59 @@
     'رجال النجاشي': 2, 'اختيار معرفة الرجال': 3, 'رجال الشيخ الطوسي': 4,
     'رجال الطوسي': 5, 'رجال ابن داود': 6, 'رجال البرقي': 7,
     'الرجال لابن الغضائري': 8, 'رجال الخاقاني': 9};
-  function matchNarrator(name, narratorData) {
+  function clueList(entry, index) {
+    const clues = entry && entry[7];
+    if (!clues || !clues[index]) return [];
+    return String(clues[index]).split('|').filter(Boolean);
+  }
+  function keysMatch(a, b) {
+    // مطابقة اسمين بمفتاحيهما: تطابق، أو أحدهما بداية الآخر بحد كلمة،
+    // مع تجاهل «ال» التعريف في اللقب المفرد (السكوني/سكوني).
+    if (!a || !b) return false;
+    const strip = k => k.replace(/^ال/, '');
+    if (a === b || strip(a) === strip(b)) return true;
+    if (a.startsWith(b + ' ') || b.startsWith(a + ' ')) return true;
+    // لقب مفرد داخل اسم كامل: النوفلي داخل الحسين بن يزيد النوفلي.
+    if (!a.includes(' ') && b.split(' ').includes(a)) return true;
+    if (!b.includes(' ') && a.split(' ').includes(b)) return true;
+    return false;
+  }
+  function contextScore(candidate, context) {
+    // سياق السند: prev = الراوي عنه، next = المروي عنه، book = كتاب الرواية.
+    // النقاط من عبارات صريحة في الترجمة فقط (شيوخ/تلاميذ/لقب)، مع سبب لكل نقطة.
+    const ctx = context || {};
+    const prevKey = ctx.prev ? nameKey(ctx.prev) : '';
+    const nextKey = ctx.next ? nameKey(ctx.next) : '';
+    let score = 0;
+    const reasons = [];
+    let direct = false;
+    // كنية صريحة في السند تقابل الاسم في الترجمة: أبو عبدالله = جعفر الصادق.
+    const teacherMatch = t => keysMatch(t, nextKey)
+      || (nextKey === 'ابو عبد الله' && ['جعفر الصادق', 'جعفر بن محمد', 'الصادق'].includes(t));
+    if (nextKey && candidate.teachers.some(teacherMatch)) {
+      score += 4; direct = true;
+      reasons.push('ترجمته تذكر أنه يروي عن «' + ctx.next + '» وهو المروي عنه في هذا السند');
+    }
+    if (prevKey && candidate.students.some(s => keysMatch(s, prevKey))) {
+      score += 4; direct = true;
+      reasons.push('ترجمته تذكر أن «' + ctx.prev + '» يروي عنه وهو الراوي عنه في هذا السند');
+    }
+    if (!prevKey && ctx.book === 'الكافي'
+        && candidate.students.some(s => keysMatch(s, 'الكليني') || keysMatch(s, 'محمد بن يعقوب'))) {
+      score += 3;
+      reasons.push('في أول سند الكافي، وترجمته تذكر رواية الكليني (محمد بن يعقوب) عنه');
+    }
+    // مكافأة اللقب فقط إن كان اللقب هو الاسم نفسه تمامًا، مع مطابقة
+    // عنوان أو شيخ/تلميذ، حتى لا يتصدر لقب عابر أو هوية أطول من الاسم.
+    if (candidate.aliasExact && candidate.aliases.some(a => keysMatch(a, nameKey(ctx.name || '')))
+        && candidate.aliases.some(a => a === nameKey(ctx.name || ''))
+        && (candidate.score >= 1 || direct)) {
+      score += 2;
+      reasons.push('الاسم لقب/عنوان صريح في ترجمته: «' + candidate.title + '»');
+    }
+    return {score, reasons, direct};
+  }
+  function matchNarrator(name, narratorData, context) {
     const key = nameKey(name);
     const books = (narratorData && narratorData.books) || [];
     const candidates = [];
@@ -258,16 +310,85 @@
         if (titleKey === key) score = 3;
         else if (titleKey.startsWith(key + ' ')) score = 2;
         else if (titleKey.includes(key)) score = 1;
-        if (!score) continue;
-        candidates.push({i: e[0], title: e[1], book: books[e[2]] || '',
-          part: e[3], page: e[4], verdict: e[5], evidence: e[6] || '', score});
+        const aliases = clueList(e, 0);
+        const aliasExact = aliases.some(a => keysMatch(a, key));
+        // اللقب وحده لا يعطي درجة عنوان؛ قد يكون لقب شخص آخر مذكور في النص.
+        if (!score && !aliasExact) continue;
+        const candidate = {i: e[0], title: e[1], book: books[e[2]] || '',
+          part: e[3], page: e[4], verdict: e[5], evidence: e[6] || '', score,
+          aliases, teachers: clueList(e, 1), students: clueList(e, 2),
+          aliasExact, contextScore: 0, reasons: []};
+        const ctx = contextScore(candidate, Object.assign({}, context, {name}));
+        candidate.contextScore = ctx.score;
+        candidate.reasons = ctx.reasons;
+        candidate.direct = ctx.direct;
+        candidate.total = ctx.score + candidate.score * 2;
+        candidates.push(candidate);
       }
     }
-    candidates.sort((a, b) => b.score - a.score
+    const hasContext = !!(context && (context.prev || context.next || context.book));
+    candidates.sort((a, b) => (hasContext ? b.total - a.total : b.score - a.score)
+      || b.score - a.score || b.contextScore - a.contextScore
       || (BOOK_PRIORITY[a.book] ?? 99) - (BOOK_PRIORITY[b.book] ?? 99)
       || a.title.length - b.title.length || a.i - b.i);
     const top = candidates.slice(0, 8);
     if (!top.length) return {name, status: 'none', verdict: 'غير محسوم', candidates: []};
+    // نتيجة الاسم وحده قبل السياق، حتى لا يلغي سياق ضعيف حكمًا كان محسومًا.
+    const byTitle = [...candidates].sort((a, b) => b.score - a.score
+      || (BOOK_PRIORITY[a.book] ?? 99) - (BOOK_PRIORITY[b.book] ?? 99)
+      || a.title.length - b.title.length || a.i - b.i);
+    const baseBest = byTitle.filter(c => c.score === byTitle[0].score);
+    const baseVerdicts = [...new Set(baseBest.map(c => c.verdict))];
+    const baseMatched = byTitle[0].score >= 2 && baseBest.length === 1
+      && !(!key.includes(' ') && byTitle[0].score < 3);
+    const baseVerdict = baseVerdicts.length === 1 ? baseVerdicts[0] : 'غير محسوم';
+    if (hasContext && baseMatched
+        && !(top[0].i === byTitle[0].i && top[0].direct && top[0].contextScore >= 4)
+        && !(top[0].i !== byTitle[0].i && top[0].direct && top[0].contextScore >= 8)) {
+      const ordered = [byTitle[0], ...top.filter(c => c.i !== byTitle[0].i)].slice(0, 8);
+      return {name, status: 'matched', verdict: byTitle[0].verdict,
+        confidence: 'عالية', reasons: byTitle[0].reasons, candidates: ordered};
+    }
+    // تمييز بالسياق: مطابقة شيخ/تلميذ مباشرة وفارق واضح عن الثاني.
+    // عندها تُعرف الهوية ولو بقي الحكم نفسه «غير محسوم/مختلف فيه».
+    // وإن تقارب مرشحان يبدوان لنفس الشخص (لقب مميز مشترك) فالهوية مميزة
+    // والأحكام معروضة من مصدريهما دون فرض حكم واحد.
+    if (hasContext && top[0].direct && top[0].contextScore >= 4) {
+      const rivals = top.slice(1).filter(c => c.contextScore > top[0].contextScore - 3);
+      const nameTokens = new Set(key.split(' '));
+      const distinctive = c => nameKey(c.title).split(' ')
+        .filter(t => t.length >= 4 && !nameTokens.has(t) && t !== 'بن');
+      const samePerson = rivals.length > 0 && rivals.every(c =>
+        distinctive(c).some(t => distinctive(top[0]).includes(t)));
+      if (!rivals.length || samePerson) {
+        const verdicts = [...new Set([top[0], ...rivals].map(c => c.verdict)
+          .filter(v => v !== 'غير محسوم'))];
+        return {name, status: 'distinguished',
+          verdict: verdicts.length === 1 ? verdicts[0]
+            : verdicts.length > 1 ? 'مختلف فيه' : 'غير محسوم',
+          confidence: top[0].contextScore >= 7 ? 'عالية' : 'متوسطة',
+          reasons: top[0].reasons.concat(samePerson
+            ? ['أقرب المرشحين مصادر أخرى تبدو لنفس الشخص باللقب المميز المشترك، وأحكامها معروضة عند كل مصدر'] : []),
+          candidates: top};
+      }
+    }
+    if (hasContext) {
+      // بلا تمييز كافٍ: مرشحون مرتبون بالأقرب سياقيًا، ولا حكم مفروض.
+      // لكن مطابقة عنوان تام وحيدة الحكم لا يلغيها السياق الضعيف.
+      const exact = candidates.filter(c => c.score === 3);
+      const exactVerdicts = [...new Set(exact.map(c => c.verdict))];
+      const baseMatched = exact.length >= 1 && exactVerdicts.length === 1
+        && candidates.filter(c => c.score === 3).length === exact.length
+        && top[0].score === 3;
+      const single = exact.length === 1 && top[0] === exact[0];
+      if (single || (baseMatched && exact.length === 1)) {
+        return {name, status: 'matched', verdict: top[0].verdict,
+          confidence: 'عالية', reasons: top[0].reasons, candidates: top};
+      }
+      return {name, status: 'ambiguous',
+        verdict: baseVerdict !== 'غير محسوم' ? baseVerdict : 'غير محسوم',
+        confidence: 'غير محسومة', reasons: top[0].reasons, candidates: top};
+    }
     // لقب مفرد مثل «السكوني» قد يطابق غير المقصود: لا حكم إلا بعنوان مطابق تمامًا.
     if (!key.includes(' ') && top[0].score < 3)
       return {name, status: 'ambiguous', verdict: 'غير محسوم', candidates: top};
@@ -287,7 +408,8 @@
     const books = (narratorData && narratorData.books) || [];
     return ((narratorData && narratorData.entries) || []).map(e => ({
       i: e[0], title: e[1], book: books[e[2]] || '', part: e[3],
-      page: e[4], verdict: e[5], evidence: e[6] || '', key: nameKey(e[1])
+      page: e[4], verdict: e[5], evidence: e[6] || '', key: nameKey(e[1]),
+      aliases: clueList(e, 0), teachers: clueList(e, 1), students: clueList(e, 2)
     })).filter(e => e.key.length >= 3 && !RIJAL_JUNK_KEYS.has(e.key)
       && e.key.split(' ').length <= 10 && !/^باب\s/.test(e.key));
   }
@@ -358,6 +480,6 @@
   return {normalize, terms, escapeHtml, highlight, snippet, search, toggleBookmark, bookmarks,
     decodePostings, expandTerm, shardKey, resolveShardKey, termIds, indexSearch,
     paginate, bookForId, summarizeHits, groupRecords,
-    nameKey, cleanNarratorName, extractIsnads, matchNarrator, browseTarget,
+    nameKey, cleanNarratorName, extractIsnads, matchNarrator, contextScore, browseTarget,
     rijalEntries, rijalBookStats, verdictSummary, searchRijalNarrators};
 });

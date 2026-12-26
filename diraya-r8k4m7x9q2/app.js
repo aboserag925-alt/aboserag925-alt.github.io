@@ -120,12 +120,20 @@ async function renderIsnad(record){
         chip.title = 'موضع إحالة/إمام في السند، لا ترجمة رجالية مستقلة هنا';
         row.appendChild(chip); return;
       }
-      const match = S.matchNarrator(name, narratorData);
+      const chainNames = chain.narrators.map(n => typeof n === 'string' ? n : n.name);
+      const context = {prev: idx ? chainNames[idx - 1] : null,
+        next: chainNames[idx + 1] || null, book: record.book};
+      const match = S.matchNarrator(name, narratorData, context);
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'narrator-btn';
-      btn.title = 'الحكم: ' + match.verdict + ' — اضغط لعرض الترجمة فورًا';
-      btn.innerHTML = '<span>' + S.escapeHtml(name) + '</span>' + verdictBadge(match.verdict);
-      btn.onclick = () => showNarrator(name, record).catch(() => {
+      btn.title = 'الحكم: ' + match.verdict
+        + (match.status === 'distinguished' ? ' · مميَّز بسياق السند بثقة ' + match.confidence : '')
+        + (match.reasons && match.reasons.length ? ' · ' + match.reasons[0] : '')
+        + ' — اضغط لعرض الترجمة فورًا';
+      btn.innerHTML = '<span>' + S.escapeHtml(name) + '</span>' + verdictBadge(match.verdict)
+        + (match.status === 'distinguished'
+          ? '<span class="verdict verdict-distinguished">مميَّز بالسياق</span>' : '');
+      btn.onclick = () => showNarrator(name, record, null, context).catch(() => {
         $('narratorPanel').hidden = false;
         $('narratorPanel').innerHTML = '<p class="empty">تعذر تحميل ترجمة الراوي.</p>';
       });
@@ -134,9 +142,9 @@ async function renderIsnad(record){
     box.appendChild(row);
   });
 }
-async function showNarrator(name, narrationRecord, chosen){
+async function showNarrator(name, narrationRecord, chosen, context){
   await ensureNarrators();
-  const match = S.matchNarrator(name, narratorData);
+  const match = S.matchNarrator(name, narratorData, context);
   const panel = $('narratorPanel');
   panel.hidden = false;
   const candidate = chosen || match.candidates[0] || null;
@@ -144,8 +152,12 @@ async function showNarrator(name, narrationRecord, chosen){
     verdictBadge(match.verdict) + '</div>';
   if (match.status === 'none') {
     head += '<p><strong>مجهول/غير محسوم:</strong> لا توجد مطابقة مؤكدة لهذا الاسم في عناوين كتب الرجال المتاحة، فلا نعرض ترجمة مخترعة.</p>';
+  } else if (match.status === 'distinguished') {
+    head += '<p><strong>مميَّز بسياق السند بثقة ' + S.escapeHtml(match.confidence) + ':</strong> ' +
+      S.escapeHtml((match.reasons || []).join('؛ ')) +
+      '. الحكم نفسه من عبارات صريحة في الترجمة، وقد يبقى «غير محسوم» أو «مختلف فيه» ولو عُرفت الهوية.</p>';
   } else if (match.status === 'ambiguous') {
-    head += '<p><strong>غير محسوم:</strong> توجد أكثر من ترجمة محتملة بهذا الاسم/اللقب. المعروض أولًا أقرب مرشح، واختر من القائمة للتحقق؛ الحكم النهائي لا يُحسم من الاسم وحده.</p>';
+    head += '<p><strong>غير محسوم:</strong> توجد أكثر من ترجمة محتملة بهذا الاسم/اللقب، وسياق السند لا يكفي وحده للتمييز. المرشحون مرتبون بالأقرب سياقيًا مع سبب قرب كل واحد، واختر من القائمة للتحقق؛ لا حكم مفروض من الاسم وحده.</p>';
   } else {
     head += '<p>مطابقة عنوان في كتب الرجال. الحكم مستخرج من عبارة صريحة في الترجمة إن ظهرت، وإلا فهو غير محسوم.</p>';
   }
@@ -155,7 +167,10 @@ async function showNarrator(name, narrationRecord, chosen){
       '<button type="button" class="candidate" data-narrator-i="' + c.i + '">' +
       '<strong>' + S.escapeHtml(c.title) + '</strong> ' + verdictBadge(c.verdict) +
       '<br><span class="meta">' + S.escapeHtml(c.book) + ' · جزء ' + S.escapeHtml(c.part) +
-      ' · صفحة ' + S.escapeHtml(c.page) + '</span></button>').join('') + '</div>';
+      ' · صفحة ' + S.escapeHtml(c.page) + '</span>' +
+      (c.reasons && c.reasons.length
+        ? '<br><span class="meta">سبب القرب سياقيًا: ' + S.escapeHtml(c.reasons.join('؛ ')) + '</span>' : '') +
+      '</button>').join('') + '</div>';
   }
   panel.innerHTML = head + candidatesHtml +
     '<div class="narrator-actions"><button type="button" id="narratorBack">رجوع للسند</button>' +
@@ -165,7 +180,7 @@ async function showNarrator(name, narrationRecord, chosen){
   panel.querySelectorAll('[data-narrator-i]').forEach(btn => {
     btn.onclick = () => {
       const c = match.candidates.find(x => x.i === Number(btn.dataset.narratorI));
-      if (c) showNarrator(name, narrationRecord, c);
+      if (c) showNarrator(name, narrationRecord, c, context);
     };
   });
   $('narratorBack').onclick = () => {
@@ -268,10 +283,16 @@ async function openRijalNarrator(group){
   for (const entry of group.entries) {
     const article = document.createElement('article');
     article.className = 'rijal-source';
+    const clueText = [
+      entry.aliases && entry.aliases.length ? 'ألقاب/هوية صريحة: ' + S.escapeHtml(entry.aliases.join('، ')) : '',
+      entry.teachers && entry.teachers.length ? 'يروي عن (من ترجمته): ' + S.escapeHtml(entry.teachers.slice(0, 12).join('، ')) : '',
+      entry.students && entry.students.length ? 'يروي عنه (من ترجمته): ' + S.escapeHtml(entry.students.slice(0, 12).join('، ')) : ''
+    ].filter(Boolean).join('<br>');
     article.innerHTML = '<h4>' + S.escapeHtml(entry.title) + ' ' + verdictBadge(entry.verdict) + '</h4>' +
       '<p class="meta">المصدر: ' + S.escapeHtml(entry.book) + ' · جزء ' + S.escapeHtml(entry.part) +
       ' · صفحة ' + S.escapeHtml(entry.page) +
       (entry.evidence ? '<br>دليل الحكم: ' + S.escapeHtml(entry.evidence) : '<br>لا عبارة حكم صريحة مستخرجة من هذه الترجمة.') +
+      (clueText ? '<br>قرائن تمييز بالسياق:<br>' + clueText : '') +
       '</p><div class="narrator-actions"><button type="button">فتح صفحة الترجمة كاملة</button></div>' +
       '<div class="rijal-text">جاري تحميل نص الترجمة…</div>';
     article.querySelector('button').onclick = async () => {
