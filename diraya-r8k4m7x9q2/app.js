@@ -4,6 +4,9 @@ const $ = id => document.getElementById(id);
 const sectionNames = {hadith:'كتب الحديث', rijal:'كتب الرجال', sunni:'رواة أهل السنة'};
 const PAGE_SIZE = 100, PHRASE_VERIFY_LIMIT = 5000;
 let manifest = null, vocab = null, sectionRanges = {};
+let browseData = null, narratorData = null, narratorPromise = null;
+let browseState = {section:'hadith', bookTitle:'الكافي', unitIndex:0, pageRangeStart:1};
+let narrationReturn = null;
 let current = null, currentQuery = '', currentMode = 'all';
 let searchState = null;
 const recordShardCache = new Map(), indexShardCache = new Map();
@@ -48,7 +51,7 @@ function bookRangeOf(record){
   const book = bookMeta(record);
   return (book.ranges || []).find(([a, b]) => record.i >= a && record.i <= b) || [record.i, record.i];
 }
-async function openRecord(record, query, mode){
+async function openRecord(record, query, mode, options){
   current = record; currentQuery = query || ''; currentMode = mode || 'all';
   $('readerSection').textContent = sectionNames[record.section] || record.section;
   $('readerTitle').textContent = record.title || record.book;
@@ -58,15 +61,226 @@ async function openRecord(record, query, mode){
   $('metaEdition').textContent = bookMeta(record).edition || 'بيانات الطبعة غير متوفرة في المستخرج';
   $('readerText').innerHTML = S.highlight(record.text, currentQuery, currentMode);
   $('bookPages').hidden = true;
-  const [start, end] = bookRangeOf(record);
+  const [bookStart, bookEnd] = bookRangeOf(record);
+  const start = options && options.rangeStart != null ? options.rangeStart : bookStart;
+  const end = options && options.rangeEnd != null ? options.rangeEnd : bookEnd;
   $('saveBtn').disabled = false; $('fullBookBtn').disabled = false;
   $('prevBtn').disabled = record.i <= start;
   $('nextBtn').disabled = record.i >= end;
-  $('prevBtn').onclick = async () => { const r = await loadRecord(record.i - 1); if (r) openRecord(r, currentQuery, currentMode); };
-  $('nextBtn').onclick = async () => { const r = await loadRecord(record.i + 1); if (r) openRecord(r, currentQuery, currentMode); };
+  $('prevBtn').onclick = async () => { const r = await loadRecord(record.i - 1); if (r) openRecord(r, currentQuery, currentMode, options); };
+  $('nextBtn').onclick = async () => { const r = await loadRecord(record.i + 1); if (r) openRecord(r, currentQuery, currentMode, options); };
   $('saveBtn').textContent = S.bookmarks(localStorage).some(b => b.id === record.id) ? 'إلغاء حفظ الصفحة' : 'حفظ الصفحة';
   localStorage.setItem('diraya-last-reading', record.id);
+  renderIsnad(record).catch(() => { $('isnadPanel').hidden = true; });
   document.querySelector('.reader').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+function verdictClass(verdict){
+  if (verdict === 'ثقة') return 'verdict-thiqa';
+  if (verdict === 'ضعيف') return 'verdict-daif';
+  if (verdict === 'مجهول/مهمل') return 'verdict-majhul';
+  if (verdict === 'حسن') return 'verdict-hasan';
+  return 'verdict-unknown';
+}
+function verdictBadge(verdict){
+  return '<span class="verdict ' + verdictClass(verdict) + '">' + S.escapeHtml(verdict) + '</span>';
+}
+async function ensureNarrators(){
+  if (!narratorPromise) narratorPromise = fetchJson('data/full/narrators.json')
+    .then(data => { narratorData = data; return data; });
+  return narratorPromise;
+}
+async function renderIsnad(record){
+  const panel = $('isnadPanel'), box = $('isnadChains');
+  $('narratorPanel').hidden = true;
+  if (record.section === 'sunni') { panel.hidden = true; return; }
+  const chains = S.extractIsnads(record.text);
+  if (!chains.length) { panel.hidden = true; box.innerHTML = ''; return; }
+  panel.hidden = false;
+  box.innerHTML = '<p class="empty">جاري تحميل فهرس الرواة والحكم…</p>';
+  await ensureNarrators();
+  if (current !== record) return;
+  box.innerHTML = '';
+  chains.forEach((chain, chainIndex) => {
+    const row = document.createElement('div'); row.className = 'isnad-chain';
+    const label = document.createElement('strong');
+    label.textContent = 'سند ' + (chainIndex + 1) + ':';
+    row.appendChild(label);
+    chain.narrators.forEach((item, idx) => {
+      if (idx) {
+        const arrow = document.createElement('span');
+        arrow.className = 'isnad-arrow'; arrow.textContent = 'عن';
+        row.appendChild(arrow);
+      }
+      const name = typeof item === 'string' ? item : item.name;
+      if (typeof item !== 'string' && item.endpoint) {
+        const chip = document.createElement('span');
+        chip.className = 'narrator-endpoint'; chip.textContent = name;
+        chip.title = 'موضع إحالة/إمام في السند، لا ترجمة رجالية مستقلة هنا';
+        row.appendChild(chip); return;
+      }
+      const match = S.matchNarrator(name, narratorData);
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'narrator-btn';
+      btn.title = 'الحكم: ' + match.verdict + ' — اضغط لعرض الترجمة فورًا';
+      btn.innerHTML = '<span>' + S.escapeHtml(name) + '</span>' + verdictBadge(match.verdict);
+      btn.onclick = () => showNarrator(name, record).catch(() => {
+        $('narratorPanel').hidden = false;
+        $('narratorPanel').innerHTML = '<p class="empty">تعذر تحميل ترجمة الراوي.</p>';
+      });
+      row.appendChild(btn);
+    });
+    box.appendChild(row);
+  });
+}
+async function showNarrator(name, narrationRecord, chosen){
+  await ensureNarrators();
+  const match = S.matchNarrator(name, narratorData);
+  const panel = $('narratorPanel');
+  panel.hidden = false;
+  const candidate = chosen || match.candidates[0] || null;
+  let head = '<div class="panel-head"><h3>ترجمة: ' + S.escapeHtml(name) + '</h3>' +
+    verdictBadge(match.verdict) + '</div>';
+  if (match.status === 'none') {
+    head += '<p><strong>مجهول/غير محسوم:</strong> لا توجد مطابقة مؤكدة لهذا الاسم في عناوين كتب الرجال المتاحة، فلا نعرض ترجمة مخترعة.</p>';
+  } else if (match.status === 'ambiguous') {
+    head += '<p><strong>غير محسوم:</strong> توجد أكثر من ترجمة محتملة بهذا الاسم/اللقب. المعروض أولًا أقرب مرشح، واختر من القائمة للتحقق؛ الحكم النهائي لا يُحسم من الاسم وحده.</p>';
+  } else {
+    head += '<p>مطابقة عنوان في كتب الرجال. الحكم مستخرج من عبارة صريحة في الترجمة إن ظهرت، وإلا فهو غير محسوم.</p>';
+  }
+  let candidatesHtml = '';
+  if (match.candidates.length) {
+    candidatesHtml = '<div class="candidate-list">' + match.candidates.map(c =>
+      '<button type="button" class="candidate" data-narrator-i="' + c.i + '">' +
+      '<strong>' + S.escapeHtml(c.title) + '</strong> ' + verdictBadge(c.verdict) +
+      '<br><span class="meta">' + S.escapeHtml(c.book) + ' · جزء ' + S.escapeHtml(c.part) +
+      ' · صفحة ' + S.escapeHtml(c.page) + '</span></button>').join('') + '</div>';
+  }
+  panel.innerHTML = head + candidatesHtml +
+    '<div class="narrator-actions"><button type="button" id="narratorBack">رجوع للسند</button>' +
+    (candidate ? '<button type="button" id="narratorOpenFull">فتح صفحة الترجمة كاملة</button>' : '') +
+    '<button type="button" id="narratorSearch">بحث بالاسم في الرجال</button></div>' +
+    '<div id="narratorTranslation" class="narrator-text">جاري تحميل الترجمة…</div>';
+  panel.querySelectorAll('[data-narrator-i]').forEach(btn => {
+    btn.onclick = () => {
+      const c = match.candidates.find(x => x.i === Number(btn.dataset.narratorI));
+      if (c) showNarrator(name, narrationRecord, c);
+    };
+  });
+  $('narratorBack').onclick = () => {
+    panel.hidden = true;
+    $('isnadPanel').scrollIntoView({behavior:'smooth', block:'start'});
+  };
+  $('narratorSearch').onclick = () => {
+    $('query').value = name;
+    document.querySelectorAll('input[name=section]').forEach(x => { x.checked = x.value === 'rijal'; });
+    runSearch(name, '', 'all', ['rijal']).catch(showSearchError);
+    document.querySelector('.results-panel').scrollIntoView({behavior:'smooth', block:'start'});
+  };
+  if (!candidate) {
+    $('narratorTranslation').textContent = 'لا ترجمة معروضة لعدم وجود مطابقة مؤكدة.';
+  } else {
+    const record = await loadRecord(candidate.i);
+    const box = $('narratorTranslation');
+    if (box && record) {
+      box.innerHTML = '<p class="meta">' + S.escapeHtml(candidate.book) + ' · جزء ' +
+        S.escapeHtml(candidate.part) + ' · صفحة ' + S.escapeHtml(candidate.page) +
+        (candidate.evidence ? '<br>دليل الحكم: ' + S.escapeHtml(candidate.evidence) : '') +
+        '</p>' + S.escapeHtml(record.text);
+    }
+    const full = $('narratorOpenFull');
+    if (full && record) full.onclick = async () => {
+      narrationReturn = narrationRecord;
+      await openRecord(record, '', 'all');
+      const backPanel = $('narratorPanel');
+      backPanel.hidden = false;
+      backPanel.innerHTML = '<div class="narrator-actions"><button type="button" id="returnNarration">رجوع للرواية والسند</button></div>';
+      $('returnNarration').onclick = () => openRecord(narrationReturn, '', 'all');
+    };
+  }
+  panel.scrollIntoView({behavior:'smooth', block:'start'});
+}
+function currentBrowseBook(){
+  if (!browseData) return null;
+  return browseData.books.find(b => b.section === browseState.section
+    && b.title === browseState.bookTitle) || null;
+}
+function renderBrowse(){
+  if (!browseData) return;
+  const section = browseState.section;
+  const books = browseData.books.filter(b => b.section === section);
+  if (!books.some(b => b.title === browseState.bookTitle))
+    browseState.bookTitle = books.length ? books[0].title : '';
+  $('browseSection').value = section;
+  $('browseBook').innerHTML = books.map(b =>
+    '<option value="' + S.escapeHtml(b.title) + '">' + S.escapeHtml(b.title) +
+    ' (' + b.count.toLocaleString('ar-EG') + ' سجلًا)</option>').join('');
+  $('browseBook').value = browseState.bookTitle;
+  const book = currentBrowseBook();
+  if (!book) return;
+  browseState.unitIndex = Math.min(Math.max(0, browseState.unitIndex), book.units.length - 1);
+  $('browseUnitLabel').textContent = book.mode === 'volume' ? 'الجزء'
+    : book.mode === 'single' ? 'الجزء/الوحدة' : book.mode === 'none' ? 'نطاق السجلات' : 'الوحدة/الباب كما في البيانات';
+  $('browseUnit').innerHTML = book.units.map((u, idx) => {
+    const label = book.mode === 'volume' ? 'الجزء ' + u.part
+      : book.mode === 'single' ? 'وحدة واحدة'
+      : book.mode === 'none' ? 'نطاق ' + u.n
+      : 'وحدة ' + u.n + ' (حقل الجزء=' + u.part + ')';
+    return '<option value="' + idx + '">' + S.escapeHtml(label + ' · صفحات ' +
+      u.pageStart + '–' + u.pageEnd + ' · ' + u.title) + '</option>';
+  }).join('');
+  $('browseUnit').value = String(browseState.unitIndex);
+  const unit = book.units[browseState.unitIndex];
+  const pageInput = $('browsePage');
+  pageInput.min = unit.pageStart; pageInput.max = unit.pageEnd;
+  if (Number(pageInput.value) < unit.pageStart || Number(pageInput.value) > unit.pageEnd)
+    pageInput.value = Math.min(Math.max(1, Number(pageInput.value) || unit.pageStart), unit.pageEnd);
+  $('browseHint').textContent = book.title + ' · ' + book.units.length.toLocaleString('ar-EG') +
+    (book.mode === 'volume' ? ' أجزاء' : ' وحدة') + ' · ' + book.count.toLocaleString('ar-EG') + ' سجلًا';
+  $('browseNote').textContent = book.reliablePart
+    ? 'أجزاء وصفحات هذا الكتاب متسلسلة في البيانات، فيمكن الوصول للجزء والصفحة مباشرة.'
+    : book.mode === 'none'
+      ? 'رواة أهل السنة بلا جزء ولا صفحة كتاب في البيانات؛ التصفح بنطاقات سجلات، والبحث بالاسم أدق.'
+      : 'تنبيه أمين: حقل الجزء في هذا الكتاب يصل إلى 255 ولا يعكس أجزاء مطبوعة موثوقة؛ التصفح هنا بوحدات/أبواب متتابعة كما في البيانات وصفحات داخل الوحدة، دون اختراع جزء أو صفحة.';
+  renderBrowsePages();
+}
+function renderBrowsePages(){
+  const book = currentBrowseBook(); if (!book) return;
+  const unit = book.units[browseState.unitIndex];
+  const box = $('browsePages'); box.innerHTML = '';
+  const totalPages = unit.pageEnd - unit.pageStart + 1;
+  browseState.pageRangeStart = Math.min(Math.max(unit.pageStart, browseState.pageRangeStart), unit.pageEnd);
+  const rangeEnd = Math.min(unit.pageEnd, browseState.pageRangeStart + 99);
+  if (totalPages > 100) {
+    const info = document.createElement('span'); info.className = 'chip';
+    info.textContent = 'صفحات ' + browseState.pageRangeStart + '–' + rangeEnd + ' من ' + unit.pageEnd;
+    box.appendChild(info);
+    const prev = document.createElement('button'); prev.type = 'button'; prev.textContent = 'نطاق سابق';
+    prev.disabled = browseState.pageRangeStart <= unit.pageStart;
+    prev.onclick = () => { browseState.pageRangeStart = Math.max(unit.pageStart, browseState.pageRangeStart - 100); renderBrowsePages(); };
+    box.appendChild(prev);
+    const next = document.createElement('button'); next.type = 'button'; next.textContent = 'نطاق تالي';
+    next.disabled = rangeEnd >= unit.pageEnd;
+    next.onclick = () => { browseState.pageRangeStart = rangeEnd + 1; renderBrowsePages(); };
+    box.appendChild(next);
+  }
+  for (let page = browseState.pageRangeStart; page <= rangeEnd; page++) {
+    const btn = document.createElement('button'); btn.type = 'button';
+    btn.textContent = page.toLocaleString('ar-EG');
+    if (page === Number($('browsePage').value)) btn.setAttribute('aria-current', 'page');
+    btn.onclick = () => { $('browsePage').value = page; openBrowsePage(page); };
+    box.appendChild(btn);
+  }
+}
+async function openBrowsePage(page){
+  const book = currentBrowseBook(); if (!book) return;
+  const unit = book.units[browseState.unitIndex];
+  const clamped = Math.min(Math.max(Number(page) || unit.pageStart, unit.pageStart), unit.pageEnd);
+  $('browsePage').value = clamped;
+  browseState.pageRangeStart = unit.pageStart + Math.floor((clamped - unit.pageStart) / 100) * 100;
+  renderBrowsePages();
+  const record = await loadRecord(unit.start + (clamped - unit.pageStart));
+  if (record) openRecord(record, '', 'all', {rangeStart: unit.start, rangeEnd: unit.end});
 }
 function renderGrouped(records, query, mode){
   const box = $('results');
@@ -208,6 +422,12 @@ async function init(){
     manifest.counts.hadith.toLocaleString('ar-EG') + '، رواة أهل السنة ' +
     manifest.counts.sunni.toLocaleString('ar-EG') + ')، ولا تُحمّل كلها في المتصفح مرة واحدة.';
   updateBookmarkCount();
+  try {
+    browseData = await fetchJson('data/full/browse.json');
+    renderBrowse();
+  } catch (_) {
+    $('browseNote').textContent = 'تعذر تحميل فهرس التصفح؛ البحث ما زال متاحًا.';
+  }
   const m = /^rec-(\d+)$/.exec(localStorage.getItem('diraya-last-reading') || '');
   if (m) { const r = await loadRecord(Number(m[1])); if (r) openRecord(r, '', 'all'); }
 }
@@ -252,5 +472,29 @@ $('bookmarksBtn').addEventListener('click', async () => {
     elapsedMs:null, note:'صفحة محفوظة'};
   showPage(1).catch(showSearchError);
 });
+$('browseSection').addEventListener('change', e => {
+  browseState.section = e.target.value; browseState.unitIndex = 0; browseState.pageRangeStart = 1;
+  const first = browseData && browseData.books.find(b => b.section === browseState.section);
+  browseState.bookTitle = first ? first.title : ''; renderBrowse();
+});
+$('browseBook').addEventListener('change', e => {
+  browseState.bookTitle = e.target.value; browseState.unitIndex = 0; browseState.pageRangeStart = 1; renderBrowse();
+});
+$('browseUnit').addEventListener('change', e => {
+  browseState.unitIndex = Number(e.target.value); browseState.pageRangeStart = 1; renderBrowse();
+});
+$('browseForm').addEventListener('submit', e => {
+  e.preventDefault(); openBrowsePage(Number($('browsePage').value)).catch(showSearchError);
+});
+$('browsePrevUnit').addEventListener('click', () => {
+  browseState.unitIndex = Math.max(0, browseState.unitIndex - 1); browseState.pageRangeStart = 1; renderBrowse();
+});
+$('browseNextUnit').addEventListener('click', () => {
+  const book = currentBrowseBook(); if (!book) return;
+  browseState.unitIndex = Math.min(book.units.length - 1, browseState.unitIndex + 1);
+  browseState.pageRangeStart = 1; renderBrowse();
+});
+$('browsePrevPage').addEventListener('click', () => openBrowsePage(Number($('browsePage').value) - 1));
+$('browseNextPage').addEventListener('click', () => openBrowsePage(Number($('browsePage').value) + 1));
 $('fontSize').addEventListener('input', e => { $('readerText').style.fontSize = e.target.value + 'px'; });
 init().catch(() => { $('results').innerHTML = '<p class="empty">تعذر تحميل بيانات المكتبة الكاملة. شغّل المعاينة عبر خادم محلي كما في README.</p>'; });

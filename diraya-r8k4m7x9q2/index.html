@@ -45,6 +45,37 @@
     </form>
   </section>
 
+  <section class="panel browse-panel" aria-labelledby="browseTitle">
+    <div class="panel-head"><h2 id="browseTitle">تصفح الكتب والأجزاء والصفحات</h2><span id="browseHint">اختر كتابًا ثم جزءًا وصفحة</span></div>
+    <form id="browseForm">
+      <label>القسم
+        <select id="browseSection">
+          <option value="hadith">كتب الحديث</option>
+          <option value="rijal">كتب الرجال</option>
+          <option value="sunni">رواة أهل السنة</option>
+        </select>
+      </label>
+      <label>الكتاب
+        <select id="browseBook"></select>
+      </label>
+      <label><span id="browseUnitLabel">الجزء</span>
+        <select id="browseUnit"></select>
+      </label>
+      <label>الصفحة
+        <input id="browsePage" type="number" min="1" value="41" inputmode="numeric">
+      </label>
+      <button class="primary" type="submit">افتح الصفحة</button>
+    </form>
+    <p class="hint" id="browseNote">جاري تحميل فهرس التصفح…</p>
+    <div class="browse-nav">
+      <button id="browsePrevUnit" type="button">الوحدة/الجزء السابق</button>
+      <button id="browsePrevPage" type="button">الصفحة السابقة</button>
+      <button id="browseNextPage" type="button">الصفحة التالية</button>
+      <button id="browseNextUnit" type="button">الوحدة/الجزء التالي</button>
+    </div>
+    <div id="browsePages" class="browse-pages" aria-label="صفحات الوحدة المختارة"></div>
+  </section>
+
   <section class="layout">
     <section class="panel results-panel" aria-labelledby="resultsTitle">
       <div class="panel-head"><h2 id="resultsTitle">النتائج</h2><span id="resultCount"></span></div>
@@ -76,6 +107,12 @@
         <label>حجم الخط <input id="fontSize" type="range" min="18" max="30" value="22"></label>
       </div>
       <div id="bookPages" class="book-pages" hidden></div>
+      <section id="isnadPanel" class="isnad-panel" hidden aria-labelledby="isnadTitle">
+        <div class="panel-head"><h3 id="isnadTitle">السند — اضغط أي راوٍ لترجمته وحكمه فورًا</h3></div>
+        <p class="hint">الحكم ظاهر جنب الاسم وعند مرور الماوس، ومستخرج فقط من ترجمة مطابقة في كتب الرجال؛ عند الغموض يظهر «غير محسوم».</p>
+        <div id="isnadChains"></div>
+      </section>
+      <section id="narratorPanel" class="narrator-panel" hidden aria-live="polite"></section>
       <div id="readerText" class="reader-text">ستظهر هنا صفحة الكتاب بنص هادئ وموضع مميز عند القدوم من البحث.</div>
     </article>
   </section>

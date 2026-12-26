@@ -176,7 +176,132 @@
   function bookmarks(storage) {
     try { return JSON.parse(storage.getItem('diraya-bookmarks-v1') || '[]'); } catch (_) { return []; }
   }
+  // --- Browse books/parts/pages + isnad narrator linking (pure, testable) ---
+  function nameKey(value) {
+    return normalize(value)
+      .replace(/^[\d\s\-ـ*()[\]]+/, '')
+      .replace(/[()[\]{}*،,:؛.!؟"'«»]/g, ' ')
+      .replace(/\s+ابن\s+/g, ' بن ')
+      .replace(/(^|\s)(أبي|ابي|أبا|ابا)(\s|$)/g, '$1ابو$3')
+      .replace(/عبدال/g, 'عبد ال')
+      .replace(/\s+عليه السلام\s*$/, '')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function cleanNarratorName(raw) {
+    let name = String(raw || '')
+      .replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ')
+      .replace(/\s+/g, ' ').trim()
+      .replace(/^[،,و]\s*/, '')
+      .replace(/^(أخبرنا|اخبرنا|حدثنا|روى|روي|وبهذا الاسناد|وبهذا الإسناد)\s+/, '')
+      .replace(/\s+(جميعا|جميعًا|وغيره|رفعه|عليه السلام|رضي الله عنه)$/, '')
+      .replace(/[،,:؛.]+$/, '').trim();
+    return name;
+  }
+  function splitConjoined(part) {
+    // «محمد بن الحسن وعلي بن محمد» اسمان، دون كسر أسماء مثل «عبد الرحمن».
+    const out = [];
+    let rest = part.trim();
+    while (rest) {
+      const m = /\s+و(?=(?:أبو|ابو|أبي|ابن|علي|محمد|أحمد|الحسين|الحسن|إبراهيم|ابراهيم|عبد|جعفر|موسى|يونس|حماد|صفوان|سهل|إسماعيل|اسماعيل|القاسم|الفضل|هشام|زرارة|بشير|سيف|إدريس|ادريس|النوفلي|السكوني|ال)\S*(?:\s+بن\s+|\s|$))/.exec(rest);
+      if (!m || m.index < 3) { out.push(rest); break; }
+      out.push(rest.slice(0, m.index).trim());
+      rest = rest.slice(m.index + 2).trim();
+    }
+    return out;
+  }
+  function extractIsnads(text) {
+    const chains = [];
+    for (const rawPara of String(text || '').split(/\n+/)) {
+      let para = rawPara.replace(/\s+/g, ' ').trim();
+      if (!para.includes(' عن ')) continue;
+      const numbered = /(?:^|\s)(\d+\s*[-ـ]\s*)/.exec(para);
+      if (numbered && numbered.index > 0) para = para.slice(numbered.index).trim();
+      const firstAn = para.indexOf(' عن ');
+      const looksLikeChain = /^\d+\s*[-ـ]/.test(para)
+        || /^(أخبرنا|اخبرنا|حدثنا|روى|روي|وبهذا|عدة من أصحابنا|وفي رواية|وفي حديث)/.test(para)
+        || (firstAn >= 0 && firstAn < 220 && /\sقال[:\s]/.test(para));
+      if (!looksLikeChain) continue;
+      let end = para.length;
+      const endMatch = /\s(?:قال[:\s]|قال:|يقول|سمعت|رفعه قال)/.exec(para.slice(firstAn));
+      if (endMatch) end = firstAn + endMatch.index;
+      const chainText = para.slice(0, end).replace(/^\d+\s*[-ـ]\s*/, '').trim();
+      if (!chainText.includes(' عن ') && !/^(أخبرنا|حدثنا)/.test(chainText)) continue;
+      const narrators = [];
+      for (const segment of chainText.split(/\s*،?\s+عن\s+/)) {
+        for (const piece of splitConjoined(segment)) {
+          const name = cleanNarratorName(piece);
+          if (name.length >= 2 && name.length <= 60
+              && !/^(باب|كتاب)\b/.test(name)
+              && !/عليه السلام$/.test(name)) {
+            const endpoint = /^(أبي|ابي|أبو|ابو) (عبدالله|عبد الله|جعفر)$/.test(name)
+              || /^(آبائه|ابائه|أبيه|ابيه|أبوه|ابوه)$/.test(name);
+            narrators.push(endpoint ? {name, endpoint: true} : name);
+          }
+        }
+      }
+      if (narrators.length >= 2) chains.push({text: chainText, narrators});
+    }
+    return chains;
+  }
+  const BOOK_PRIORITY = {'معجم رجال الحديث': 0, 'تنقيح المقال في علم الرجال': 1,
+    'رجال النجاشي': 2, 'اختيار معرفة الرجال': 3, 'رجال الشيخ الطوسي': 4,
+    'رجال الطوسي': 5, 'رجال ابن داود': 6, 'رجال البرقي': 7,
+    'الرجال لابن الغضائري': 8, 'رجال الخاقاني': 9};
+  function matchNarrator(name, narratorData) {
+    const key = nameKey(name);
+    const books = (narratorData && narratorData.books) || [];
+    const candidates = [];
+    if (key.length >= 3) {
+      for (const e of (narratorData && narratorData.entries) || []) {
+        const titleKey = nameKey(e[1]);
+        let score = 0;
+        if (titleKey === key) score = 3;
+        else if (titleKey.startsWith(key + ' ')) score = 2;
+        else if (titleKey.includes(key)) score = 1;
+        if (!score) continue;
+        candidates.push({i: e[0], title: e[1], book: books[e[2]] || '',
+          part: e[3], page: e[4], verdict: e[5], evidence: e[6] || '', score});
+      }
+    }
+    candidates.sort((a, b) => b.score - a.score
+      || (BOOK_PRIORITY[a.book] ?? 99) - (BOOK_PRIORITY[b.book] ?? 99)
+      || a.title.length - b.title.length || a.i - b.i);
+    const top = candidates.slice(0, 8);
+    if (!top.length) return {name, status: 'none', verdict: 'غير محسوم', candidates: []};
+    // لقب مفرد مثل «السكوني» قد يطابق غير المقصود: لا حكم إلا بعنوان مطابق تمامًا.
+    if (!key.includes(' ') && top[0].score < 3)
+      return {name, status: 'ambiguous', verdict: 'غير محسوم', candidates: top};
+    const bestScore = top[0].score;
+    const best = top.filter(c => c.score === bestScore);
+    const verdicts = [...new Set(best.map(c => c.verdict))];
+    const ambiguous = best.length > 1;
+    return {name, status: ambiguous ? 'ambiguous' : 'matched',
+      verdict: verdicts.length === 1 ? verdicts[0] : 'غير محسوم',
+      candidates: top};
+  }
+  function browseTarget(browse, section, title, part, page) {
+    const book = ((browse && browse.books) || [])
+      .find(b => b.section === section && b.title === title);
+    if (!book) return null;
+    const wantedPage = Math.max(1, Number(page) || 1);
+    if (book.reliablePart) {
+      const unit = book.units.find(u => String(u.part) === String(part)) || book.units[0];
+      const clamped = Math.min(Math.max(wantedPage, unit.pageStart), unit.pageEnd);
+      return {book, unit, exact: String(unit.part) === String(part) && clamped === wantedPage,
+        page: clamped, recordI: unit.start + (clamped - unit.pageStart),
+        sequenceRecordI: null};
+    }
+    // حقل الجزء هنا وحدة/باب يصل 255، لا جزء مطبوع موثوق: أقرب وحدة
+    // بنفس القيمة، مع سجل التسلسل داخل الكتاب إن وُجد، دون ادعاء صفحة جزء.
+    const unit = book.units.find(u => String(u.part) === String(part)) || book.units[0];
+    const clamped = Math.min(Math.max(wantedPage, unit.pageStart), unit.pageEnd);
+    const sequenceRecordI = book.start + wantedPage - 1 <= book.end
+      ? book.start + wantedPage - 1 : null;
+    return {book, unit, exact: false, page: clamped,
+      recordI: unit.start + (clamped - unit.pageStart), sequenceRecordI};
+  }
   return {normalize, terms, escapeHtml, highlight, snippet, search, toggleBookmark, bookmarks,
     decodePostings, expandTerm, shardKey, resolveShardKey, termIds, indexSearch,
-    paginate, bookForId, summarizeHits, groupRecords};
+    paginate, bookForId, summarizeHits, groupRecords,
+    nameKey, cleanNarratorName, extractIsnads, matchNarrator, browseTarget};
 });
