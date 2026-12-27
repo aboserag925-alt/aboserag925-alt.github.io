@@ -299,6 +299,12 @@
     }
     return {score, reasons, direct};
   }
+  function explicitVerdicts(list) {
+    // غياب الحكم في مصدر مستخرج/قائمة لا يلغي حكمًا صريحًا وحيدًا
+    // في مصدر آخر بنفس العنوان التام؛ التعارض الصريح وحده يمنع الحسم.
+    return [...new Set((list || []).map(c => c.verdict)
+      .filter(v => v && v !== 'غير محسوم'))];
+  }
   function matchNarrator(name, narratorData, context) {
     const key = nameKey(name);
     const books = (narratorData && narratorData.books) || [];
@@ -315,7 +321,8 @@
         // اللقب وحده لا يعطي درجة عنوان؛ قد يكون لقب شخص آخر مذكور في النص.
         if (!score && !aliasExact) continue;
         const candidate = {i: e[0], title: e[1], book: books[e[2]] || '',
-          part: e[3], page: e[4], verdict: e[5], evidence: e[6] || '', score,
+          part: e[3], page: e[4], pages: [e[4]], verdict: e[5], evidence: e[6] || '',
+          sourceNote: e[8] || '', score,
           aliases, teachers: clueList(e, 1), students: clueList(e, 2),
           aliasExact, contextScore: 0, reasons: []};
         const ctx = contextScore(candidate, Object.assign({}, context, {name}));
@@ -326,6 +333,22 @@
         candidates.push(candidate);
       }
     }
+    // مواضع قائمة البرقي لنفس الاسم تُعرض مرشحًا واحدًا بصفحاته،
+    // حتى لا تزحم قائمة المرشحين ولا تُحسب ترجمات مستقلة.
+    const deduped = [], barqiSeen = new Map();
+    for (const candidate of candidates) {
+      if (candidate.book === 'رجال البرقي' && candidate.sourceNote.includes('قائمة أصحاب')) {
+        const dedupeKey = nameKey(candidate.title) + '|' + candidate.verdict;
+        if (barqiSeen.has(dedupeKey)) {
+          barqiSeen.get(dedupeKey).pages.push(candidate.page);
+          continue;
+        }
+        barqiSeen.set(dedupeKey, candidate);
+      }
+      deduped.push(candidate);
+    }
+    candidates.length = 0;
+    candidates.push(...deduped);
     const hasContext = !!(context && (context.prev || context.next || context.book));
     candidates.sort((a, b) => (hasContext ? b.total - a.total : b.score - a.score)
       || b.score - a.score || b.contextScore - a.contextScore
@@ -338,15 +361,15 @@
       || (BOOK_PRIORITY[a.book] ?? 99) - (BOOK_PRIORITY[b.book] ?? 99)
       || a.title.length - b.title.length || a.i - b.i);
     const baseBest = byTitle.filter(c => c.score === byTitle[0].score);
-    const baseVerdicts = [...new Set(baseBest.map(c => c.verdict))];
-    const baseMatched = byTitle[0].score >= 2 && baseBest.length === 1
+    const baseVerdicts = explicitVerdicts(baseBest);
+    const baseMatched = byTitle[0].score >= 2 && (baseBest.length === 1 || (byTitle[0].score === 3 && baseVerdicts.length === 1))
       && !(!key.includes(' ') && byTitle[0].score < 3);
     const baseVerdict = baseVerdicts.length === 1 ? baseVerdicts[0] : 'غير محسوم';
     if (hasContext && baseMatched
         && !(top[0].i === byTitle[0].i && top[0].direct && top[0].contextScore >= 4)
         && !(top[0].i !== byTitle[0].i && top[0].direct && top[0].contextScore >= 8)) {
       const ordered = [byTitle[0], ...top.filter(c => c.i !== byTitle[0].i)].slice(0, 8);
-      return {name, status: 'matched', verdict: byTitle[0].verdict,
+      return {name, status: 'matched', verdict: baseVerdict !== 'غير محسوم' ? baseVerdict : byTitle[0].verdict,
         confidence: 'عالية', reasons: byTitle[0].reasons, candidates: ordered};
     }
     // تمييز بالسياق: مطابقة شيخ/تلميذ مباشرة وفارق واضح عن الثاني.
@@ -376,13 +399,11 @@
       // بلا تمييز كافٍ: مرشحون مرتبون بالأقرب سياقيًا، ولا حكم مفروض.
       // لكن مطابقة عنوان تام وحيدة الحكم لا يلغيها السياق الضعيف.
       const exact = candidates.filter(c => c.score === 3);
-      const exactVerdicts = [...new Set(exact.map(c => c.verdict))];
-      const baseMatched = exact.length >= 1 && exactVerdicts.length === 1
-        && candidates.filter(c => c.score === 3).length === exact.length
-        && top[0].score === 3;
+      const exactVerdicts = explicitVerdicts(exact);
       const single = exact.length === 1 && top[0] === exact[0];
-      if (single || (baseMatched && exact.length === 1)) {
-        return {name, status: 'matched', verdict: top[0].verdict,
+      if (single || (top[0].score === 3 && exactVerdicts.length === 1)) {
+        return {name, status: 'matched',
+          verdict: exactVerdicts.length === 1 ? exactVerdicts[0] : top[0].verdict,
           confidence: 'عالية', reasons: top[0].reasons, candidates: top};
       }
       return {name, status: 'ambiguous',
@@ -393,11 +414,12 @@
     if (!key.includes(' ') && top[0].score < 3)
       return {name, status: 'ambiguous', verdict: 'غير محسوم', candidates: top};
     const bestScore = top[0].score;
-    const best = top.filter(c => c.score === bestScore);
-    const verdicts = [...new Set(best.map(c => c.verdict))];
-    const ambiguous = best.length > 1;
+    const best = candidates.filter(c => c.score === bestScore);
+    const verdicts = explicitVerdicts(best);
+    const ambiguous = best.length > 1 && !(bestScore === 3 && verdicts.length === 1);
     return {name, status: ambiguous ? 'ambiguous' : 'matched',
-      verdict: verdicts.length === 1 ? verdicts[0] : 'غير محسوم',
+      verdict: verdicts.length === 1 ? verdicts[0]
+        : best.length === 1 ? best[0].verdict : 'غير محسوم',
       candidates: top};
   }
 
@@ -408,7 +430,8 @@
     const books = (narratorData && narratorData.books) || [];
     return ((narratorData && narratorData.entries) || []).map(e => ({
       i: e[0], title: e[1], book: books[e[2]] || '', part: e[3],
-      page: e[4], verdict: e[5], evidence: e[6] || '', key: nameKey(e[1]),
+      page: e[4], pages: [e[4]], positions: 1, verdict: e[5], evidence: e[6] || '',
+      sourceNote: e[8] || '', key: nameKey(e[1]),
       aliases: clueList(e, 0), teachers: clueList(e, 1), students: clueList(e, 2)
     })).filter(e => e.key.length >= 3 && !RIJAL_JUNK_KEYS.has(e.key)
       && e.key.split(' ').length <= 10 && !/^باب\s/.test(e.key));
@@ -447,6 +470,22 @@
     return [...groups.values()].map(group => {
       group.entries.sort((a, b) =>
         (BOOK_PRIORITY[a.book] ?? 99) - (BOOK_PRIORITY[b.book] ?? 99) || a.i - b.i);
+      // مواضع البرقي المتكررة لنفس الاسم تُجمع عرضًا واحدًا بصفحاتها؛
+      // التجميع للعرض فقط ولا يعني حسم اتحاد الشخص في كل قائمة.
+      const displayEntries = [], barqiByKey = new Map();
+      for (const entry of group.entries) {
+        if (entry.book === 'رجال البرقي' && entry.sourceNote.includes('قائمة أصحاب')) {
+          if (barqiByKey.has(entry.key)) {
+            const first = barqiByKey.get(entry.key);
+            first.pages.push(entry.page);
+            first.positions++;
+            continue;
+          }
+          barqiByKey.set(entry.key, entry);
+        }
+        displayEntries.push(entry);
+      }
+      group.entries = displayEntries;
       const titles = group.entries.map(e => e.title);
       group.name = titles.sort((a, b) => a.length - b.length)[0];
       group.books = [...new Set(group.entries.map(e => e.book))];

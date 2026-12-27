@@ -159,7 +159,7 @@ async function showNarrator(name, narrationRecord, chosen, context){
   } else if (match.status === 'ambiguous') {
     head += '<p><strong>غير محسوم:</strong> توجد أكثر من ترجمة محتملة بهذا الاسم/اللقب، وسياق السند لا يكفي وحده للتمييز. المرشحون مرتبون بالأقرب سياقيًا مع سبب قرب كل واحد، واختر من القائمة للتحقق؛ لا حكم مفروض من الاسم وحده.</p>';
   } else {
-    head += '<p>مطابقة عنوان في كتب الرجال. الحكم مستخرج من عبارة صريحة في الترجمة إن ظهرت، وإلا فهو غير محسوم.</p>';
+    head += '<p>مطابقة عنوان/موضع مفهرس في كتب الرجال. الحكم مستخرج من عبارة صريحة في الترجمة إن ظهرت، وإلا فهو غير محسوم؛ وغياب الحكم في مصدر مستخرج أو قائمة أصحاب لا يلغي حكمًا صريحًا وحيدًا في مصدر آخر بنفس العنوان.</p>';
   }
   let candidatesHtml = '';
   if (match.candidates.length) {
@@ -167,7 +167,8 @@ async function showNarrator(name, narrationRecord, chosen, context){
       '<button type="button" class="candidate" data-narrator-i="' + c.i + '">' +
       '<strong>' + S.escapeHtml(c.title) + '</strong> ' + verdictBadge(c.verdict) +
       '<br><span class="meta">' + S.escapeHtml(c.book) + ' · جزء ' + S.escapeHtml(c.part) +
-      ' · صفحة ' + S.escapeHtml(c.page) + '</span>' +
+      ' · صفحة ' + S.escapeHtml((c.pages || [c.page]).join('، ')) + '</span>' +
+      (c.sourceNote ? '<br><span class="meta">مصدر الفهرسة: ' + S.escapeHtml(c.sourceNote) + '</span>' : '') +
       (c.reasons && c.reasons.length
         ? '<br><span class="meta">سبب القرب سياقيًا: ' + S.escapeHtml(c.reasons.join('؛ ')) + '</span>' : '') +
       '</button>').join('') + '</div>';
@@ -200,7 +201,8 @@ async function showNarrator(name, narrationRecord, chosen, context){
     const box = $('narratorTranslation');
     if (box && record) {
       box.innerHTML = '<p class="meta">' + S.escapeHtml(candidate.book) + ' · جزء ' +
-        S.escapeHtml(candidate.part) + ' · صفحة ' + S.escapeHtml(candidate.page) +
+        S.escapeHtml(candidate.part) + ' · صفحة ' + S.escapeHtml((candidate.pages || [candidate.page]).join('، ')) +
+        (candidate.sourceNote ? '<br>مصدر الفهرسة: ' + S.escapeHtml(candidate.sourceNote) : '') +
         (candidate.evidence ? '<br>دليل الحكم: ' + S.escapeHtml(candidate.evidence) : '') +
         '</p>' + S.escapeHtml(record.text);
     }
@@ -265,11 +267,11 @@ async function openRijalNarrator(group){
   page.innerHTML = '<div class="panel-head"><h3>صفحة الراوي: ' + S.escapeHtml(group.name) +
     '</h3>' + verdictBadge(group.verdict) + '</div>' +
     '<p>' + group.entries.length.toLocaleString('ar-EG') +
-    ' ترجمة بعنوان صريح في ' + group.books.length.toLocaleString('ar-EG') +
+    ' ترجمة/موضع مفهرس في ' + group.books.length.toLocaleString('ar-EG') +
     ' كتابًا: ' + S.escapeHtml(group.books.join('، ')) + '.</p>' +
     (group.entries.length > 1
       ? '<p><strong>تنبيه اشتراك:</strong> العنوان نفسه ورد في أكثر من مصدر/موضع؛ قد يكون شخصًا واحدًا وقد يكون مشتركًا بين أكثر من راوٍ، فلا يُحسم الاتحاد من الاسم وحده. راجع كل مصدر بجزئه وصفحته وحكمه.</p>'
-      : '<p>ترجمة واحدة بعنوان صريح في البيانات المفهرسة؛ مواضع ذكر الاسم الكامل في بقية كتب الرجال مجمّعة أسفلها بمصادرها.</p>') +
+      : '<p>ترجمة/موضع مفهرس واحد في البيانات؛ مواضع ذكر الاسم الكامل في بقية كتب الرجال مجمّعة أسفلها بمصادرها.</p>') +
     (group.verdict === 'أحكام متعددة'
       ? '<p><strong>الأحكام متعددة</strong> بين المصادر؛ الحكم معروض عند كل مصدر بدليله، ولا نختار حكمًا واحدًا نيابة عنك.</p>' : '') +
     (similar.length
@@ -279,7 +281,7 @@ async function openRijalNarrator(group){
     '<div id="rijalMentions"><p class="empty">جاري جمع مواضع ذكر الاسم في كتب الرجال…</p></div>';
   page.scrollIntoView({behavior:'smooth', block:'start'});
   const sources = $('rijalSources');
-  sources.innerHTML = '<h3>ما قيل فيه — الترجمات ذات العنوان الصريح</h3>';
+  sources.innerHTML = '<h3>ما قيل فيه — الترجمات والمواضع المفهرسة</h3>';
   for (const entry of group.entries) {
     const article = document.createElement('article');
     article.className = 'rijal-source';
@@ -290,10 +292,12 @@ async function openRijalNarrator(group){
     ].filter(Boolean).join('<br>');
     article.innerHTML = '<h4>' + S.escapeHtml(entry.title) + ' ' + verdictBadge(entry.verdict) + '</h4>' +
       '<p class="meta">المصدر: ' + S.escapeHtml(entry.book) + ' · جزء ' + S.escapeHtml(entry.part) +
-      ' · صفحة ' + S.escapeHtml(entry.page) +
+      ' · صفحة ' + S.escapeHtml((entry.pages || [entry.page]).join('، ')) +
+      (entry.positions > 1 ? ' (' + entry.positions.toLocaleString('ar-EG') + ' مواضع قائمة مجمّعة للعرض)' : '') +
+      (entry.sourceNote ? '<br>مصدر الفهرسة: ' + S.escapeHtml(entry.sourceNote) : '') +
       (entry.evidence ? '<br>دليل الحكم: ' + S.escapeHtml(entry.evidence) : '<br>لا عبارة حكم صريحة مستخرجة من هذه الترجمة.') +
       (clueText ? '<br>قرائن تمييز بالسياق:<br>' + clueText : '') +
-      '</p><div class="narrator-actions"><button type="button">فتح صفحة الترجمة كاملة</button></div>' +
+      '</p><div class="narrator-actions"><button type="button">' + (entry.book === 'رجال البرقي' ? 'فتح صفحة القائمة كاملة' : 'فتح صفحة الترجمة كاملة') + '</button></div>' +
       '<div class="rijal-text">جاري تحميل نص الترجمة…</div>';
     article.querySelector('button').onclick = async () => {
       const record = await loadRecord(entry.i);
@@ -313,7 +317,7 @@ async function openRijalNarrator(group){
       mentions.byBook.length.toLocaleString('ar-EG') + ' كتابًا' +
       (mentions.candidates > mentions.scanned
         ? ' (تم فحص أول ' + mentions.scanned.toLocaleString('ar-EG') + ' مرشحًا من الفهرس)' : '') +
-      '. ليست كلها ترجمة مستقلة له؛ بعضها ذكر داخل ترجمة غيره أو نقل عن مصدر آخر، فهي معروضة منفصلة عن الترجمات ذات العنوان الصريح.</p>' +
+      '. ليست كلها ترجمة مستقلة له؛ بعضها ذكر داخل ترجمة غيره أو نقل عن مصدر آخر، فهي معروضة منفصلة عن الترجمات والمواضع المفهرسة أعلاه.</p>' +
       '<div class="group-summary">' + mentions.byBook.map(x =>
         '<span class="chip">' + S.escapeHtml(x.book) + ' ' + x.count.toLocaleString('ar-EG') + '</span>').join('') + '</div>' +
       '<div class="rijal-mentions"></div>';
@@ -335,7 +339,7 @@ async function openRijalNarrator(group){
     }
   } catch (_) {
     const box = $('rijalMentions');
-    if (box) box.innerHTML = '<p class="empty">تعذر جمع مواضع الذكر الآن؛ الترجمات ذات العنوان الصريح معروضة أعلاه.</p>';
+    if (box) box.innerHTML = '<p class="empty">تعذر جمع مواضع الذكر الآن؛ الترجمات والمواضع المفهرسة معروضة أعلاه.</p>';
   }
 }
 async function runRijalSearch(query){
@@ -350,11 +354,11 @@ async function runRijalSearch(query){
   $('rijalBooks').innerHTML = stats.map(x =>
     '<span class="chip"><strong>' + S.escapeHtml(x.book) + '</strong> ' +
     (recordsByBook[x.book] || 0).toLocaleString('ar-EG') + ' سجلًا · ' +
-    x.entries.toLocaleString('ar-EG') + ' عنوانًا مفهرسًا</span>').join('');
+    x.entries.toLocaleString('ar-EG') + ' عنوانًا/موضعًا مفهرسًا</span>').join('');
   $('rijalHint').textContent = stats.length.toLocaleString('ar-EG') + ' كتب رجالية في مدخل واحد';
   rijalCandidates = S.searchRijalNarrators(query, narratorData, 30);
   if (!rijalCandidates.length) {
-    box.innerHTML = '<p class="empty">لا عنوان ترجمة مطابقًا لهذا الاسم في الكتب الرجالية المفهرسة. جرّب الاسم الأشهر أو ابحث في البحث المتقدم بقسم كتب الرجال.</p>';
+    box.innerHTML = '<p class="empty">لا ترجمة/موضع مفهرس مطابقًا لهذا الاسم في الكتب الرجالية. جرّب الاسم الأشهر أو ابحث في البحث المتقدم بقسم كتب الرجال.</p>';
     $('rijalPage').hidden = true;
     return;
   }
@@ -364,7 +368,7 @@ async function runRijalSearch(query){
     btn.type = 'button'; btn.className = 'rijal-candidate';
     btn.innerHTML = '<strong>' + S.escapeHtml(group.name) + '</strong> ' + verdictBadge(group.verdict) +
       '<br><span class="meta">' + group.entries.length.toLocaleString('ar-EG') +
-      ' ترجمة بعنوان صريح · ' + S.escapeHtml(group.books.join('، ')) + '</span>';
+      ' ترجمة/موضع مفهرس · ' + S.escapeHtml(group.books.join('، ')) + '</span>';
     btn.onclick = () => openRijalNarrator(group);
     box.appendChild(btn);
   }
