@@ -154,3 +154,36 @@ select,input[type=number]{width:100%;min-width:0;margin-top:.35rem;padding:.75re
   .rijal-candidate{min-height:52px}
   .rijal-page{padding:.75rem}
 }
+
+/* نسخة الكمبيوتر (2026-12-27): استغلال الشاشة الواسعة دون كسر الموبايل */
+.topnav{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.topnav a{color:#ffe9b8;text-decoration:none;border:1px solid #8a6d3b;border-radius:999px;padding:.45rem .9rem;font-weight:700;line-height:1.6}
+.topnav a:hover,.topnav a:focus-visible{background:#4a3823}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #b98a3e;outline-offset:2px}
+.result{transition:border-color .15s ease,box-shadow .15s ease}
+.result:hover{border-color:var(--accent2);box-shadow:0 4px 16px rgba(60,45,20,.12)}
+@media(min-width:1200px){
+  body{font-size:18px}
+  .topbar{position:sticky;top:0;z-index:20;padding:1rem clamp(1.5rem,4vw,4rem)}
+  .topbar h1{font-size:2.6rem}
+  main{max-width:1680px;padding:1.5rem 2rem 2.5rem;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.25rem;align-items:start}
+  .search-panel{grid-column:1/-1}
+  .rijal-panel,.browse-panel{margin-top:0;height:100%}
+  .layout{grid-column:1/-1;margin-top:0;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:1.25rem}
+  .results-panel{position:sticky;top:9.5rem}
+  .results{max-height:calc(100vh - 16rem);padding-inline-end:.35rem}
+  .reader{position:sticky;top:9.5rem;max-height:calc(100vh - 11rem);overflow:auto}
+  .reader-text{font-size:23px;line-height:2.2;max-width:72ch}
+  .panel{padding:1.4rem}
+  .browse-panel form{grid-template-columns:1fr 1.4fr}
+  .browse-panel .primary{grid-column:1/-1}
+  .rijal-text,.narrator-text{max-height:50vh}
+}
+@media(min-width:1700px){
+  main{max-width:1840px}
+  .reader-text{max-width:78ch}
+}
+@media(max-width:900px){
+  .topnav{width:100%}
+  .topnav a{flex:1 1 44%;text-align:center;min-height:48px;display:grid;place-items:center}
+}

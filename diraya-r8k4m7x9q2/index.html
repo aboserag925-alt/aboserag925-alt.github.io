@@ -15,11 +15,12 @@
     <p class="subtitle">مكتبة إبراهيم جفجاف · نموذج ويب من السورس المستخرج</p>
     <p class="designer">تصميم الباحث إبراهيم جفجاف</p>
   </div>
+  <nav class="topnav" aria-label="أقسام المكتبة"><a href="#searchPanel">البحث المتقدم</a><a href="#rijalPanel">الكتب الرجالية</a><a href="#browsePanel">تصفح الكتب</a><a href="#readerPanel">صفحة القراءة</a></nav>
   <button id="bookmarksBtn" class="ghost" type="button">الصفحات المحفوظة <span id="bookmarkCount">0</span></button>
 </header>
 
 <main>
-  <section class="panel search-panel" aria-labelledby="searchTitle">
+  <section class="panel search-panel" id="searchPanel" aria-labelledby="searchTitle">
     <h2 id="searchTitle">البحث المتقدم</h2>
     <form id="searchForm">
       <label>كلمات البحث
@@ -45,7 +46,7 @@
     </form>
   </section>
 
-  <section class="panel rijal-panel" aria-labelledby="rijalTitle">
+  <section class="panel rijal-panel" id="rijalPanel" aria-labelledby="rijalTitle">
     <div class="panel-head"><h2 id="rijalTitle">الكتب الرجالية الشيعية — مدخل واحد مجمّع</h2><span id="rijalHint">ابحث باسم الراوي</span></div>
     <p class="hint">الكتب الرجالية مفهرسة بأسماء الرواة. ابحث بالاسم لتصل إلى صفحة راوٍ واحدة تجمع ترجماته ذات العنوان الصريح بمصادرها، ومواضع ذكر اسمه كاملًا في كتب الرجال، مع تنبيه عند اشتراك الاسم أو تشابهه.</p>
     <form id="rijalForm">
@@ -59,7 +60,7 @@
     <section id="rijalPage" class="rijal-page" hidden aria-live="polite"></section>
   </section>
 
-  <section class="panel browse-panel" aria-labelledby="browseTitle">
+  <section class="panel browse-panel" id="browsePanel" aria-labelledby="browseTitle">
     <div class="panel-head"><h2 id="browseTitle">تصفح الكتب والأجزاء والصفحات</h2><span id="browseHint">اختر كتابًا ثم جزءًا وصفحة</span></div>
     <form id="browseForm">
       <label>القسم
@@ -99,7 +100,7 @@
       <nav id="paginationBottom" class="pagination" aria-label="صفحات النتائج" hidden></nav>
     </section>
 
-    <article class="panel reader" aria-labelledby="readerTitle">
+    <article class="panel reader" id="readerPanel" aria-labelledby="readerTitle">
       <div class="book-meta">
         <div class="cover" aria-hidden="true">دراية<br>الرجال</div>
         <div>
