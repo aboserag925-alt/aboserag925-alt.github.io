@@ -243,6 +243,30 @@
     }
     return chains;
   }
+  const INLINE_NARRATOR_BOOKS = ['الكافي', 'وسائل الشيعة', 'الاستبصار', 'من لا يحضره الفقيه'];
+  function narratorOccurrences(text, book) {
+    // مواضع أسماء الرواة داخل نص الصفحة نفسه، بترتيب ورودها في الأسانيد،
+    // حتى تُضغط مباشرة أثناء تصفح الكافي والوسائل والاستبصار والفقيه.
+    if (!INLINE_NARRATOR_BOOKS.includes(book)) return [];
+    const source = String(text || '');
+    const occurrences = [];
+    let cursor = 0;
+    for (const chain of extractIsnads(source)) {
+      const names = chain.narrators.map(n => typeof n === 'string' ? n : n.name);
+      chain.narrators.forEach((item, idx) => {
+        const name = names[idx];
+        const endpoint = typeof item !== 'string' && !!item.endpoint;
+        const start = source.indexOf(name, cursor);
+        if (start < 0) return;
+        const end = start + name.length;
+        cursor = end;
+        if (!endpoint) occurrences.push({start, end, name,
+          context: {prev: idx ? names[idx - 1] : null,
+            next: names[idx + 1] || null, book}});
+      });
+    }
+    return occurrences;
+  }
   const BOOK_PRIORITY = {'معجم رجال الحديث': 0, 'تنقيح المقال في علم الرجال': 1,
     'رجال النجاشي': 2, 'اختيار معرفة الرجال': 3, 'رجال الشيخ الطوسي': 4,
     'رجال الطوسي': 5, 'رجال ابن داود': 6, 'رجال البرقي': 7,
@@ -519,6 +543,7 @@
   return {normalize, terms, escapeHtml, highlight, snippet, search, toggleBookmark, bookmarks,
     decodePostings, expandTerm, shardKey, resolveShardKey, termIds, indexSearch,
     paginate, bookForId, summarizeHits, groupRecords,
-    nameKey, cleanNarratorName, extractIsnads, matchNarrator, contextScore, browseTarget,
+    nameKey, cleanNarratorName, extractIsnads, narratorOccurrences, INLINE_NARRATOR_BOOKS,
+    matchNarrator, contextScore, browseTarget,
     rijalEntries, rijalBookStats, verdictSummary, searchRijalNarrators};
 });

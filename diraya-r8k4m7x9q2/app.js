@@ -52,6 +52,34 @@ function bookRangeOf(record){
   const book = bookMeta(record);
   return (book.ranges || []).find(([a, b]) => record.i >= a && record.i <= b) || [record.i, record.i];
 }
+function renderReaderText(record){
+  const box = $('readerText');
+  const occurrences = S.narratorOccurrences(record.text, record.book);
+  if (!occurrences.length) {
+    box.innerHTML = S.highlight(record.text, currentQuery, currentMode);
+    return;
+  }
+  let html = '', cursor = 0;
+  occurrences.forEach((occ, i) => {
+    html += S.highlight(record.text.slice(cursor, occ.start), currentQuery, currentMode);
+    html += '<button type="button" class="inline-narrator" data-inline-narrator="' + i
+      + '" title="اضغط لعرض ترجمة الراوي وحكمه">'
+      + S.highlight(record.text.slice(occ.start, occ.end), currentQuery, currentMode)
+      + '</button>';
+    cursor = occ.end;
+  });
+  html += S.highlight(record.text.slice(cursor), currentQuery, currentMode);
+  box.innerHTML = html;
+  box.querySelectorAll('[data-inline-narrator]').forEach(btn => {
+    const occ = occurrences[Number(btn.dataset.inlineNarrator)];
+    btn.onclick = () => showNarrator(occ.name, record, null, occ.context)
+      .then(() => $('narratorPanel').scrollIntoView({behavior:'smooth', block:'start'}))
+      .catch(() => {
+        $('narratorPanel').hidden = false;
+        $('narratorPanel').innerHTML = '<p class="empty">تعذر تحميل ترجمة الراوي.</p>';
+      });
+  });
+}
 async function openRecord(record, query, mode, options){
   current = record; currentQuery = query || ''; currentMode = mode || 'all';
   $('readerSection').textContent = sectionNames[record.section] || record.section;
@@ -60,7 +88,7 @@ async function openRecord(record, query, mode, options){
   $('metaPart').textContent = record.part;
   $('metaPage').textContent = record.page;
   $('metaEdition').textContent = bookMeta(record).edition || 'بيانات الطبعة غير متوفرة في المستخرج';
-  $('readerText').innerHTML = S.highlight(record.text, currentQuery, currentMode);
+  renderReaderText(record);
   $('bookPages').hidden = true;
   const [bookStart, bookEnd] = bookRangeOf(record);
   const start = options && options.rangeStart != null ? options.rangeStart : bookStart;

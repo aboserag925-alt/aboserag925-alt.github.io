@@ -113,6 +113,8 @@ select,input[type=number]{width:100%;min-width:0;margin-top:.35rem;padding:.75re
 .isnad-chain{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:.65rem 0;padding:.65rem;background:white;border:1px solid var(--line);border-radius:12px;line-height:1.9}
 .isnad-arrow{color:var(--muted);font-weight:700}
 .narrator-btn{display:inline-flex;align-items:center;gap:.4rem;padding:.45rem .65rem;min-height:44px;text-align:right}
+.inline-narrator{display:inline;padding:.02em .18em;margin:0 .02em;border:0;border-bottom:2px dotted var(--accent2);border-radius:.35em;background:#f3e7cf;color:inherit;font:inherit;font-weight:700;line-height:inherit;cursor:pointer}
+.inline-narrator:hover,.inline-narrator:focus-visible{background:#ead9b8}
 .narrator-endpoint{display:inline-flex;padding:.45rem .65rem;border:1px dashed var(--line);border-radius:10px;color:var(--muted);background:#f7f0df}
 .verdict{display:inline-block;border-radius:999px;padding:.08rem .55rem;font-size:.85rem;font-weight:800;line-height:1.7;white-space:nowrap}
 .verdict-thiqa{background:#dcefd8;color:#245c24}
