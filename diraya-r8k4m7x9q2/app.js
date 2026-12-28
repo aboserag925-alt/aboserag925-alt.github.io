@@ -413,32 +413,141 @@ const BOOK_COVERS = {
   'رجال الطوسي':'covers/rijal-tusi.jpg','رجال النجاشي':'covers/najashi.jpg',
   'معجم رجال الحديث':'covers/mujam.jpg','رواة أهل السنة':'covers/sunni.jpg'
 };
-const SECTION_LABELS = {hadith:'كتب الحديث', rijal:'كتب الرجال', sunni:'رواة أهل السنة'};
+const BOOK_AUTHORS = {
+  'الكافي':'محمد بن يعقوب الكليني','وسائل الشيعة':'محمد بن الحسن الحر العاملي',
+  'الاستبصار':'محمد بن الحسن الطوسي','من لا يحضره الفقيه':'محمد بن علي الصدوق',
+  'تهذيب الأحكام':'محمد بن الحسن الطوسي','اختيار معرفة الرجال':'محمد بن عمر الكشي',
+  'الرجال لابن الغضائري':'أحمد بن الحسين بن الغضائري','تنقيح المقال في علم الرجال':'عبد الله المامقاني',
+  'رجال ابن داود':'الحسن بن علي بن داود الحلي','رجال البرقي':'أحمد بن محمد البرقي',
+  'رجال الخاقاني':'علي الخاقاني','رجال الشيخ الطوسي':'محمد بن الحسن الطوسي',
+  'رجال الطوسي':'محمد بن الحسن الطوسي','رجال النجاشي':'أحمد بن علي النجاشي',
+  'معجم رجال الحديث':'أبو القاسم الخوئي','رواة أهل السنة':'مصادر أهل السنة'
+};
+async function downloadBook(book, btn){
+  const meta = (manifest.books || []).find(b => b.section === book.section && b.title === book.title);
+  if (!meta || !meta.ranges) return;
+  const old = btn.textContent; btn.disabled = true;
+  try {
+    const parts = [book.title, 'المؤلف: ' + (BOOK_AUTHORS[book.title] || ''), ''];
+    let done = 0;
+    for (const [start, end] of meta.ranges) {
+      for (let i = start; i <= end; i += manifest.recordsPerShard) {
+        const shardNo = Math.floor(i / manifest.recordsPerShard);
+        if (!recordShardCache.has(shardNo))
+          recordShardCache.set(shardNo, fetchJson('data/full/' + manifest.recordShards[shardNo].file));
+        const shard = await recordShardCache.get(shardNo);
+        for (const r of shard) {
+          if (r.i < start || r.i > end) continue;
+          parts.push('— جزء ' + (r.part || '') + ' · صفحة ' + (r.page || '') + ' —', r.text || '', '');
+          done++;
+        }
+        btn.textContent = 'بيتحمّل… ' + Math.round(done / book.count * 100).toLocaleString('ar-EG') + '٪';
+      }
+    }
+    const blob = new Blob([parts.join('\n')], {type:'text/plain;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = book.title + '.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } finally { btn.disabled = false; btn.textContent = old; }
+}
+const HERITAGE_BOOKS=[
+{"title": "بحار الأنوار", "author": "العلامة محمد باقر المجلسي", "section": "حديث", "cover": "covers-heritage/h01.jpg", "open": "https://ar.lib.eshia.ir/71860/1/1", "download": "https://ar.lib.eshia.ir/71860/1/1"},
+{"title": "نهج البلاغة", "author": "السيد الشريف الرضي (جمع كلام أمير المؤمنين علي بن أبي طالب)", "section": "حديث", "cover": "covers-heritage/h02.jpg", "open": "https://ar.lib.eshia.ir/10419/1/1", "download": "https://ar.lib.eshia.ir/10419/1/1"},
+{"title": "الصحيفة السجادية", "author": "الإمام علي بن الحسين زين العابدين", "section": "أدعية", "cover": "covers-heritage/h03.jpg", "open": "https://ar.lib.eshia.ir/71765/1/1", "download": "https://ar.lib.eshia.ir/71765/1/1"},
+{"title": "مستدرك الوسائل", "author": "المحدث حسين النوري الطبرسي", "section": "حديث", "cover": "covers-heritage/h04.jpg", "open": "https://ar.lib.eshia.ir/11015/1/1", "download": "https://ar.lib.eshia.ir/11015/1/1"},
+{"title": "الوافي", "author": "الفيض الكاشاني محمد محسن", "section": "حديث", "cover": "covers-heritage/h05.jpg", "open": "https://ar.lib.eshia.ir/71660/1/1", "download": "https://ar.lib.eshia.ir/71660/1/1"},
+{"title": "مرآة العقول", "author": "العلامة محمد باقر المجلسي", "section": "حديث", "cover": "covers-heritage/h06.jpg", "open": "https://ar.lib.eshia.ir/27875/1/1", "download": "https://ar.lib.eshia.ir/27875/1/1"},
+{"title": "الاحتجاج", "author": "أبو منصور أحمد بن علي بن أبي طالب الطبرسي", "section": "حديث", "cover": "covers-heritage/h07.jpg", "open": "https://ar.lib.eshia.ir/15016/1/1", "download": "https://ar.lib.eshia.ir/15016/1/1"},
+{"title": "عيون أخبار الرضا", "author": "الشيخ الصدوق محمد بن علي بن بابويه", "section": "حديث", "cover": "covers-heritage/h08.jpg", "open": "https://ar.lib.eshia.ir/86808/1/1", "download": "https://ar.lib.eshia.ir/86808/1/1"},
+{"title": "علل الشرائع", "author": "الشيخ الصدوق محمد بن علي بن بابويه", "section": "حديث", "cover": "covers-heritage/h09.jpg", "open": "https://ar.lib.eshia.ir/10107/1/1", "download": "https://ar.lib.eshia.ir/10107/1/1"},
+{"title": "الخصال", "author": "الشيخ الصدوق محمد بن علي بن بابويه", "section": "حديث", "cover": "covers-heritage/h10.jpg", "open": "https://ar.lib.eshia.ir/15339/1/1", "download": "https://ar.lib.eshia.ir/15339/1/1"},
+{"title": "الأمالي للصدوق", "author": "الشيخ الصدوق محمد بن علي بن بابويه", "section": "حديث", "cover": "covers-heritage/h11.jpg", "open": "https://ar.lib.eshia.ir/15033/1/1", "download": "https://ar.lib.eshia.ir/15033/1/1"},
+{"title": "الأمالي للطوسي", "author": "الشيخ الطوسي محمد بن الحسن", "section": "حديث", "cover": "covers-heritage/h12.jpg", "open": "https://ar.lib.eshia.ir/27725/1/1", "download": "https://ar.lib.eshia.ir/27725/1/1"},
+{"title": "الغيبة للنعماني", "author": "محمد بن إبراهيم النعماني", "section": "حديث", "cover": "covers-heritage/h13.jpg", "open": "https://ar.lib.eshia.ir/15220/1/1", "download": "https://ar.lib.eshia.ir/15220/1/1"},
+{"title": "الغيبة للطوسي", "author": "الشيخ الطوسي محمد بن الحسن", "section": "حديث", "cover": "covers-heritage/h14.jpg", "open": "https://ar.lib.eshia.ir/15084/1/1", "download": "https://ar.lib.eshia.ir/15084/1/1"},
+{"title": "كمال الدين وتمام النعمة", "author": "الشيخ الصدوق محمد بن علي بن بابويه", "section": "حديث", "cover": "covers-heritage/h15.jpg", "open": "https://ar.lib.eshia.ir/27045/1/1", "download": "https://ar.lib.eshia.ir/27045/1/1"},
+{"title": "بصائر الدرجات", "author": "محمد بن الحسن الصفار القمي", "section": "حديث", "cover": "covers-heritage/h16.jpg", "open": "https://ar.lib.eshia.ir/15136/1/1", "download": "https://ar.lib.eshia.ir/15136/1/1"},
+{"title": "قرب الإسناد", "author": "عبد الله بن جعفر الحميري", "section": "حديث", "cover": "covers-heritage/h17.jpg", "open": "https://ar.lib.eshia.ir/71553/1/1", "download": "https://ar.lib.eshia.ir/71553/1/1"},
+{"title": "المحاسن", "author": "أحمد بن محمد بن خالد البرقي", "section": "حديث", "cover": "covers-heritage/h18.jpg", "open": "https://ar.lib.eshia.ir/15101/1/1", "download": "https://ar.lib.eshia.ir/15101/1/1"},
+{"title": "تحف العقول", "author": "الحسن بن علي بن شعبة الحراني", "section": "حديث", "cover": "covers-heritage/h19.jpg", "open": "https://ar.lib.eshia.ir/15139/1/1", "download": "https://ar.lib.eshia.ir/15139/1/1"},
+{"title": "تفسير القمي", "author": "علي بن إبراهيم القمي", "section": "تفسير", "cover": "covers-heritage/h20.jpg", "open": "https://ar.lib.eshia.ir/12015/1/1", "download": "https://ar.lib.eshia.ir/12015/1/1"},
+{"title": "تفسير العياشي", "author": "محمد بن مسعود العياشي", "section": "تفسير", "cover": "covers-heritage/h21.jpg", "open": "https://ar.lib.eshia.ir/12013/1/1", "download": "https://ar.lib.eshia.ir/12013/1/1"},
+{"title": "مجمع البيان في تفسير القرآن", "author": "الفضل بن الحسن الطبرسي", "section": "تفسير", "cover": "covers-heritage/h22.jpg", "open": "https://ar.lib.eshia.ir/12023/1/1", "download": "https://ar.lib.eshia.ir/12023/1/1"},
+{"title": "التبيان في تفسير القرآن", "author": "الشيخ الطوسي محمد بن الحسن", "section": "تفسير", "cover": "covers-heritage/h23.jpg", "open": "https://ar.lib.eshia.ir/12011/1/1", "download": "https://ar.lib.eshia.ir/12011/1/1"},
+{"title": "تفسير نور الثقلين", "author": "عبد علي بن جمعة العروسي الحويزي", "section": "تفسير", "cover": "covers-heritage/h24.jpg", "open": "https://ar.lib.eshia.ir/12024/1/1", "download": "https://ar.lib.eshia.ir/12024/1/1"},
+{"title": "الميزان في تفسير القرآن", "author": "العلامة محمد حسين الطباطبائي", "section": "تفسير", "cover": "covers-heritage/h25.jpg", "open": "https://ar.lib.eshia.ir/12016/1/1", "download": "https://ar.lib.eshia.ir/12016/1/1"}
+];
 function renderBookShelf(){
   const shelf = $('bookShelf'); if (!shelf || !browseData) return;
   shelf.innerHTML = '';
-  for (const book of browseData.books) {
-    const card = document.createElement('button');
-    card.type = 'button'; card.className = 'book-card';
-    if (book.section === browseState.section && book.title === browseState.bookTitle)
-      card.setAttribute('aria-current', 'true');
+  for (const section of ['hadith','rijal','sunni']) {
+    const books = browseData.books.filter(b => b.section === section);
+    if (!books.length) continue;
+    const head = document.createElement('h3'); head.className = 'shelf-head';
+    head.textContent = sectionNames[section] + ' · ' + books.length.toLocaleString('ar-EG') + ' كتابًا';
+    shelf.appendChild(head);
+    const grid = document.createElement('div'); grid.className = 'book-grid';
+    for (const book of books) {
+      const card = document.createElement('div'); card.className = 'book-card';
+      if (book.section === browseState.section && book.title === browseState.bookTitle)
+        card.setAttribute('aria-current', 'true');
+      const img = document.createElement('img');
+      img.src = BOOK_COVERS[book.title] || ''; img.alt = 'غلاف ' + book.title;
+      img.loading = 'lazy'; img.width = 420; img.height = 600;
+      const title = document.createElement('span'); title.className = 'book-card-title';
+      title.textContent = book.title;
+      const author = document.createElement('span'); author.className = 'book-card-author';
+      author.textContent = BOOK_AUTHORS[book.title] || '';
+      const meta = document.createElement('span'); meta.className = 'book-card-meta';
+      meta.textContent = book.count.toLocaleString('ar-EG') + ' سجلًا';
+      const actions = document.createElement('div'); actions.className = 'book-actions';
+      const openBtn = document.createElement('button'); openBtn.type = 'button';
+      openBtn.className = 'primary'; openBtn.textContent = 'فتح الكتاب';
+      openBtn.onclick = () => {
+        browseState.section = book.section; browseState.bookTitle = book.title;
+        browseState.unitIndex = 0; browseState.pageRangeStart = 1;
+        $('browsePage').value = book.units[0].pageStart;
+        renderBrowse(); openBrowsePage(book.units[0].pageStart);
+        $('readerPanel').scrollIntoView({behavior:'smooth'});
+      };
+      const dlBtn = document.createElement('button'); dlBtn.type = 'button';
+      dlBtn.textContent = 'تحميل الكتاب';
+      dlBtn.onclick = () => downloadBook(book, dlBtn);
+      actions.append(openBtn, dlBtn);
+      card.append(img, title, author, meta, actions);
+      grid.appendChild(card);
+    }
+    shelf.appendChild(grid);
+  }
+  const hHead = document.createElement('h3'); hHead.className = 'shelf-head';
+  hHead.textContent = 'أمهات التراث الشيعي · ' + HERITAGE_BOOKS.length.toLocaleString('ar-EG') + ' كتابًا';
+  shelf.appendChild(hHead);
+  const hGrid = document.createElement('div'); hGrid.className = 'book-grid';
+  for (const book of HERITAGE_BOOKS) {
+    const card = document.createElement('div'); card.className = 'book-card';
     const img = document.createElement('img');
-    img.src = BOOK_COVERS[book.title] || ''; img.alt = 'غلاف ' + book.title;
+    img.src = book.cover; img.alt = 'غلاف ' + book.title;
     img.loading = 'lazy'; img.width = 420; img.height = 600;
     const title = document.createElement('span'); title.className = 'book-card-title';
     title.textContent = book.title;
+    const author = document.createElement('span'); author.className = 'book-card-author';
+    author.textContent = book.author;
     const meta = document.createElement('span'); meta.className = 'book-card-meta';
-    meta.textContent = SECTION_LABELS[book.section] + ' · ' + book.count.toLocaleString('ar-EG') + ' سجلًا';
-    card.append(img, title, meta);
-    card.onclick = () => {
-      browseState.section = book.section; browseState.bookTitle = book.title;
-      browseState.unitIndex = 0; browseState.pageRangeStart = 1;
-      $('browsePage').value = book.units[0].pageStart;
-      renderBrowse();
-      $('browseForm').scrollIntoView({behavior:'smooth', block:'center'});
-    };
-    shelf.appendChild(card);
+    meta.textContent = book.section + ' · مكتبة مدرسة الفقاهة';
+    const actions = document.createElement('div'); actions.className = 'book-actions';
+    const openA = document.createElement('a'); openA.className = 'primary book-link';
+    openA.textContent = 'فتح الكتاب'; openA.href = book.open;
+    openA.target = '_blank'; openA.rel = 'noopener';
+    const dlA = document.createElement('a'); dlA.className = 'book-link';
+    dlA.textContent = 'تحميل الكتاب'; dlA.href = book.download;
+    dlA.target = '_blank'; dlA.rel = 'noopener';
+    dlA.title = 'يفتح صفحة الكتاب وفيها زر صيغة PDF';
+    actions.append(openA, dlA);
+    card.append(img, title, author, meta, actions);
+    hGrid.appendChild(card);
   }
+  shelf.appendChild(hGrid);
 }
 function currentBrowseBook(){
   if (!browseData) return null;
