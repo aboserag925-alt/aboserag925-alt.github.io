@@ -403,6 +403,43 @@ async function runRijalSearch(query){
   const exact = rijalCandidates.find(g => g.score === 100);
   if (exact) await openRijalNarrator(exact);
 }
+const BOOK_COVERS = {
+  'الكافي':'covers/kafi.jpg','وسائل الشيعة':'covers/wasael.jpg',
+  'الاستبصار':'covers/istibsar.jpg','من لا يحضره الفقيه':'covers/faqih.jpg',
+  'تهذيب الأحكام':'covers/tahdhib.jpg','اختيار معرفة الرجال':'covers/ikhtiyar.jpg',
+  'الرجال لابن الغضائري':'covers/ghadairi.jpg','تنقيح المقال في علم الرجال':'covers/tanqih.jpg',
+  'رجال ابن داود':'covers/ibn-dawud.jpg','رجال البرقي':'covers/barqi.jpg',
+  'رجال الخاقاني':'covers/khaqani.jpg','رجال الشيخ الطوسي':'covers/rijal-tusi.jpg',
+  'رجال الطوسي':'covers/rijal-tusi.jpg','رجال النجاشي':'covers/najashi.jpg',
+  'معجم رجال الحديث':'covers/mujam.jpg','رواة أهل السنة':'covers/sunni.jpg'
+};
+const SECTION_LABELS = {hadith:'كتب الحديث', rijal:'كتب الرجال', sunni:'رواة أهل السنة'};
+function renderBookShelf(){
+  const shelf = $('bookShelf'); if (!shelf || !browseData) return;
+  shelf.innerHTML = '';
+  for (const book of browseData.books) {
+    const card = document.createElement('button');
+    card.type = 'button'; card.className = 'book-card';
+    if (book.section === browseState.section && book.title === browseState.bookTitle)
+      card.setAttribute('aria-current', 'true');
+    const img = document.createElement('img');
+    img.src = BOOK_COVERS[book.title] || ''; img.alt = 'غلاف ' + book.title;
+    img.loading = 'lazy'; img.width = 420; img.height = 600;
+    const title = document.createElement('span'); title.className = 'book-card-title';
+    title.textContent = book.title;
+    const meta = document.createElement('span'); meta.className = 'book-card-meta';
+    meta.textContent = SECTION_LABELS[book.section] + ' · ' + book.count.toLocaleString('ar-EG') + ' سجلًا';
+    card.append(img, title, meta);
+    card.onclick = () => {
+      browseState.section = book.section; browseState.bookTitle = book.title;
+      browseState.unitIndex = 0; browseState.pageRangeStart = 1;
+      $('browsePage').value = book.units[0].pageStart;
+      renderBrowse();
+      $('browseForm').scrollIntoView({behavior:'smooth', block:'center'});
+    };
+    shelf.appendChild(card);
+  }
+}
 function currentBrowseBook(){
   if (!browseData) return null;
   return browseData.books.find(b => b.section === browseState.section
@@ -446,6 +483,7 @@ function renderBrowse(){
       ? 'رواة أهل السنة بلا جزء ولا صفحة كتاب في البيانات؛ التصفح بنطاقات سجلات، والبحث بالاسم أدق.'
       : 'تنبيه أمين: حقل الجزء في هذا الكتاب يصل إلى 255 ولا يعكس أجزاء مطبوعة موثوقة؛ التصفح هنا بوحدات/أبواب متتابعة كما في البيانات وصفحات داخل الوحدة، دون اختراع جزء أو صفحة.';
   renderBrowsePages();
+  renderBookShelf();
 }
 function renderBrowsePages(){
   const book = currentBrowseBook(); if (!book) return;
