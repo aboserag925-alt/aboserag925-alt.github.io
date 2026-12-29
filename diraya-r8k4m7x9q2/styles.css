@@ -223,3 +223,131 @@ mark.narrator-name-mark,#readerText mark{background:#ffd34d;color:#4a2f00;font-w
   .narrator-panel{top:.5rem;width:calc(100vw - 1rem);max-height:calc(100dvh - 1rem);padding:.75rem}
   .narrator-close{flex:1 1 100%;min-height:48px}
 }
+
+/* ألفاظ الحكم ملوّنة تلقائيًا داخل نص الترجمة */
+mark.judgment-term{font-weight:800;padding:0 .15em;border-radius:.25em}
+mark.judgment-positive,#readerText mark.judgment-positive{background:#cdeccd;color:#174d17;box-shadow:inset 0 -2px 0 #4c8a4c}
+mark.judgment-negative,#readerText mark.judgment-negative{background:#f3c7c0;color:#701c12;box-shadow:inset 0 -2px 0 #b0503f}
+mark.judgment-mixed,#readerText mark.judgment-mixed{background:#e4dcf5;color:#3d2a6b;box-shadow:inset 0 -2px 0 #7a68b0}
+.judgment-legend{margin:.5rem 0}
+
+/* ===== الهوية البصرية المغربية الأصيلة (2026-12-29) — طبقة فوق الستايل الحالي دون كسر وظيفة =====
+   الروح: زليج مغربي هادئ، أخضر زمردي عميق، نحاس/ذهب مطفي، عاجي رملي، لمسة طينية.
+   خطوط عربية من نظام الجهاز (بلا تحميل خارجي حفاظًا على خفة الموقع): كوفي للعناوين، نسخ للنص، أميري للقراءة. */
+:root{
+  --bg:#f2ead9;--paper:#fffdf5;--ink:#243028;--muted:#6e6752;--line:#ddd0b2;
+  --accent:#0e5a3c;--accent2:#a87b2a;--mark:#ffe08a;
+  --zellige:#0e5a3c;--zellige-deep:#0a3d2a;--brass:#b8862f;--brass-soft:#d8bd83;
+  --terracotta:#b4552d;--saffron:#d99a2b;--ivory:#fff8e8;
+  --font-head:"Noto Kufi Arabic","Cairo","Segoe UI",Tahoma,sans-serif;
+  --font-body:"Noto Naskh Arabic","Amiri","Traditional Arabic",Georgia,serif;
+  --font-read:"Amiri","Noto Naskh Arabic","Traditional Arabic",Georgia,serif;
+}
+body{font-family:var(--font-body);background:
+  radial-gradient(1200px 500px at 85% -10%,rgba(14,90,60,.08),transparent 60%),
+  radial-gradient(900px 420px at 5% 0%,rgba(217,154,43,.10),transparent 55%),
+  var(--bg)}
+::selection{background:#f0d48a;color:#3d2c08}
+h1,h2,h3,h4,.panel-head h2,.shelf-head,.book-card-title{font-family:var(--font-head)}
+button,input,select,label,legend,.chip,.verdict,.meta,.hint{font-family:var(--font-head)}
+.reader-text,.rijal-text,.narrator-text,.result p{font-family:var(--font-read)}
+
+/* الترويسة: أخضر زليج عميق بنقشة معينات خفيفة وحد ذهبي مزدوج */
+.topbar{
+  background:
+    linear-gradient(45deg,rgba(216,189,131,.055) 25%,transparent 25%,transparent 75%,rgba(216,189,131,.055) 75%),
+    linear-gradient(-45deg,rgba(216,189,131,.055) 25%,transparent 25%,transparent 75%,rgba(216,189,131,.055) 75%),
+    linear-gradient(160deg,#0d4a33,#0a3d2a 55%,#072e20);
+  background-size:36px 36px,36px 36px,100% 100%;
+  background-position:0 0,18px 18px,0 0;
+  color:var(--ivory);border-bottom:4px double var(--brass)}
+.topbar h1{color:#fff6dd;text-shadow:0 2px 10px rgba(0,0,0,.35)}
+.topbar .eyebrow{color:var(--brass-soft)}
+.subtitle{color:#e6ddc4}
+.designer{color:#f3d894}
+.topnav a{border-color:rgba(216,189,131,.65);color:#ffeec2;background:rgba(255,248,232,.06)}
+.topnav a:hover,.topnav a:focus-visible{background:rgba(216,189,131,.22);color:#fff}
+.ghost{border-color:var(--brass-soft);color:var(--ivory)}
+.ghost:hover:not(:disabled){background:rgba(216,189,131,.20)}
+
+/* رابط تيك توك الشيخ إبراهيم */
+.tiktok-row{margin:.55rem 0 0}
+.tiktok-link{display:inline-flex;align-items:center;gap:.5rem;padding:.45rem .95rem;border-radius:999px;
+  background:#101613;color:#fff;text-decoration:none;font-family:var(--font-head);font-weight:700;line-height:1.6;
+  border:1px solid rgba(216,189,131,.75);box-shadow:0 4px 14px rgba(0,0,0,.28);transition:transform .15s ease,box-shadow .15s ease,background .15s ease}
+.tiktok-link svg{flex:0 0 auto}
+.tiktok-link:hover,.tiktok-link:focus-visible{background:#1b2a22;transform:translateY(-1px);box-shadow:0 7px 18px rgba(0,0,0,.32)}
+.tiktok-link-footer{padding:.2rem .8rem;box-shadow:none;vertical-align:middle}
+
+/* اللوحات والعناوين: عاجي بحد رملي ومعيّن زليج صغير قبل العنوان */
+.panel{background:linear-gradient(180deg,#fffef9,var(--paper));border-color:var(--line);
+  border-radius:16px;box-shadow:0 10px 30px rgba(58,44,18,.09)}
+.panel-head h2,.search-panel h2{color:var(--zellige-deep)}
+.panel-head h2::before,.search-panel h2::before{content:"";display:inline-block;width:.55em;height:.55em;margin-inline-end:.5em;
+  background:linear-gradient(135deg,var(--zellige),var(--brass));transform:rotate(45deg);border-radius:2px;vertical-align:baseline}
+.group-head{background:#e9f0e4;border-color:#c9d8bd;color:var(--zellige-deep)}
+.chip{background:#f6ecd2;border-color:#e0d0a4}
+.chip strong{color:var(--zellige)}
+.shelf-head{color:var(--zellige-deep);border-bottom:2px solid var(--brass-soft)}
+
+/* الأزرار والحقول */
+button{border-color:var(--zellige);color:var(--zellige-deep);background:#fffef9;border-radius:11px;transition:background .15s ease,transform .15s ease,box-shadow .15s ease}
+button:hover:not(:disabled){background:#eef3e4}
+.primary{background:linear-gradient(180deg,#12714c,var(--zellige));border-color:var(--zellige-deep);color:#fff;box-shadow:0 5px 14px rgba(14,90,60,.28)}
+.primary:hover:not(:disabled){background:linear-gradient(180deg,#158055,#0e5a3c);transform:translateY(-1px)}
+.book-actions .primary{background:linear-gradient(180deg,#12714c,var(--zellige));color:#fff}
+input[type=search],select,input[type=number]{border-color:#d8c9a2;background:#fffef9;border-radius:11px}
+input[type=search]:focus,select:focus,input[type=number]:focus{border-color:var(--zellige);box-shadow:0 0 0 3px rgba(14,90,60,.15);outline:none}
+fieldset{border-color:#e0d0a4;background:#fffaf0}
+legend{color:var(--zellige-deep)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--saffron);outline-offset:2px}
+.browse-pages button[aria-current="page"]{background:var(--zellige);border-color:var(--zellige-deep);color:#fff}
+
+/* الكروت: نتائج وكتب وتراجم */
+.result,.rijal-candidate,.narrator-panel .candidate{border-color:#e3d5b2;background:#fffef9;border-radius:13px}
+.result:hover,.rijal-candidate:hover{border-color:var(--brass);box-shadow:0 6px 18px rgba(74,56,35,.14)}
+.result h3{color:var(--zellige-deep)}
+.book-card{background:linear-gradient(180deg,#fffef9,#f4ead2);border-color:#dcc99c;border-radius:12px}
+.book-card:hover{box-shadow:0 12px 24px rgba(58,44,18,.22);border-color:var(--brass)}
+.book-card[aria-current="true"]{outline:3px solid var(--zellige);outline-offset:2px}
+.book-card-title{color:#2c3a2e}
+.book-card-author{color:#7a5a25}
+.rijal-source{border-color:#e3d5b2;background:#fffef9;border-radius:13px}
+.rijal-source:hover{border-color:var(--zellige);box-shadow:0 6px 18px rgba(14,90,60,.13)}
+.rijal-page,.isnad-panel,.narrator-panel{background:#fffdf4;border-color:#ddcda6}
+.rijal-page h3,.isnad-panel h3,.narrator-panel h3,.sayings-title{color:var(--zellige-deep)}
+.isnad-chain{background:#fffef9;border-color:#e3d5b2}
+.narrator-btn{border-color:#cdbb8c}
+.narrator-btn:hover:not(:disabled){background:#f2ecd8}
+.inline-narrator{background:#f7ecd0;border-bottom:2px dotted var(--brass);color:#4a3510}
+.inline-narrator:hover,.inline-narrator:focus-visible{background:#f0deb0}
+.cover{background:linear-gradient(150deg,#0d4a33,#0a3d2a 60%,#7a5a25);color:#f6e7bd;border:1px solid rgba(216,189,131,.6)}
+dt{color:var(--zellige)}
+mark{background:var(--mark)}
+mark.narrator-name-mark,#readerText mark{background:#ffd34d;color:#4a2f00;box-shadow:inset 0 -2px 0 var(--brass)}
+
+/* شارات الحكم وألفاظه ضمن الهوية: أخضر للتوثيق، طيني للتضعيف، برقوقي للمختلط، رملي للمجهول */
+.verdict{border:1px solid transparent}
+.verdict-thiqa{background:#d9ecd9;color:#14532d;border-color:#a9cfa9}
+.verdict-daif{background:#f6ddd2;color:#7c2d12;border-color:#e3b29c}
+.verdict-hasan{background:#d9e8e2;color:#14504a;border-color:#a9c8bd}
+.verdict-majhul{background:#ece2c8;color:#5d4c2f;border-color:#d8c9a2}
+.verdict-unknown{background:#efe8d6;color:#6e6752;border-color:#ddd0b2}
+.verdict-distinguished{background:#e6def2;color:#463a75;border-color:#c4b6e0}
+mark.judgment-positive,#readerText mark.judgment-positive{background:#cfe8cf;color:#14532d;box-shadow:inset 0 -2px 0 #3f7d4e}
+mark.judgment-negative,#readerText mark.judgment-negative{background:#f4d2c4;color:#7c2d12;box-shadow:inset 0 -2px 0 var(--terracotta)}
+mark.judgment-mixed,#readerText mark.judgment-mixed{background:#e6def2;color:#3d2a6b;box-shadow:inset 0 -2px 0 #7a68b0}
+
+footer{color:#7a715c}
+footer::before{content:"";display:block;width:min(420px,80%);height:6px;margin:0 auto 1rem;
+  background:linear-gradient(90deg,transparent,var(--brass-soft),var(--zellige),var(--brass-soft),transparent);border-radius:999px;opacity:.8}
+.results::-webkit-scrollbar,.reader::-webkit-scrollbar,.rijal-text::-webkit-scrollbar,.narrator-text::-webkit-scrollbar{width:10px}
+.results::-webkit-scrollbar-thumb,.reader::-webkit-scrollbar-thumb,.rijal-text::-webkit-scrollbar-thumb,.narrator-text::-webkit-scrollbar-thumb{background:#cdbb8c;border-radius:999px}
+@media(max-width:640px){
+  .tiktok-link{min-height:48px;padding:.55rem 1.1rem}
+  .topbar{background-size:22px 22px,22px 22px,100% 100%;background-position:0 0,11px 11px,0 0}
+}
+@media(prefers-reduced-motion:reduce){
+  .tiktok-link,button,.book-card,.result{transition:none}
+  .tiktok-link:hover,.primary:hover:not(:disabled),.book-card:hover{transform:none}
+}

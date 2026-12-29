@@ -32,33 +32,177 @@
       return hit ? '<mark>' + escapeHtml(part) + '</mark>' : escapeHtml(part);
     }).join('');
   }
-  function highlightPhrase(text, phrase) {
-    // تلوين الاسم كعبارة متصلة داخل صفحة ترجمته، لا كل كلمة منه على حدة
-    // (حتى لا تتلون «بن» في كل موضع). المقارنة على النص المطبّع
-    // مع الحفاظ على النص الأصلي كما هو.
-    const wanted = terms(phrase);
-    const raw = String(text || '');
-    if (!wanted.length) return escapeHtml(raw);
-    const parts = raw.split(/(\s+)/);
+  function cleanWord(part) {
+    return normalize(part).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  }
+  function wordParts(text) {
+    const parts = String(text || '').split(/(\s+)/);
     const wordAt = [];
-    parts.forEach((part, i) => { if (part.trim()) wordAt.push(i); });
-    const clean = part => normalize(part).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    parts.forEach((part, i) => { if (/[\p{L}\p{N}]/u.test(part)) wordAt.push(i); });
+    return {parts, wordAt, clean: wordAt.map(i => cleanWord(parts[i]))};
+  }
+  function nameMarkedParts(parts, wordAt, phrase) {
+    const wanted = terms(phrase);
     const marked = new Set();
+    if (!wanted.length) return marked;
     for (let s = 0; s + wanted.length <= wordAt.length; s++) {
       let ok = true;
       for (let k = 0; k < wanted.length; k++)
-        if (clean(parts[wordAt[s + k]]) !== wanted[k]) { ok = false; break; }
+        if (cleanWord(parts[wordAt[s + k]]) !== wanted[k]) { ok = false; break; }
       if (ok) for (let k = 0; k < wanted.length; k++) marked.add(wordAt[s + k]);
     }
     if (!marked.size) {
       // لا عبارة متصلة (اختلاف إملائي مثلًا): لوّن الكلمات المميزة وحدها.
       const distinctive = wanted.filter(w => w.length >= 3 && w !== 'بن' && w !== 'ابن');
       for (const i of wordAt)
-        if (distinctive.includes(clean(parts[i]))) marked.add(i);
+        if (distinctive.includes(cleanWord(parts[i]))) marked.add(i);
     }
+    return marked;
+  }
+  function highlightPhrase(text, phrase) {
+    // تلوين الاسم كعبارة متصلة داخل صفحة ترجمته، لا كل كلمة منه على حدة
+    // (حتى لا تتلون «بن» في كل موضع). المقارنة على النص المطبّع
+    // مع الحفاظ على النص الأصلي كما هو.
+    const raw = String(text || '');
+    if (!terms(phrase).length) return escapeHtml(raw);
+    const {parts, wordAt} = wordParts(raw);
+    const marked = nameMarkedParts(parts, wordAt, phrase);
     return parts.map((part, i) => marked.has(i)
       ? '<mark class="narrator-name-mark">' + escapeHtml(part) + '</mark>'
       : escapeHtml(part)).join('');
+  }
+  // ألفاظ الحكم المعروفة في كتب الرجال: تتلون تلقائيًا داخل نص الترجمة.
+  // أخضر للتوثيق والمدح، وأحمر للتضعيف والذم، وبنفسجي لما بين بين
+  // كالمجهول و«يعرف وينكر». العبارات الأطول تُطابق أولًا، فلا تتلون
+  // «وثاقته» توثيقًا داخل «لم تثبت وثاقته» مثلًا.
+  const JUDGMENT_TERM_DEFS = [
+    ['positive', 'ثقة ثقة'], ['positive', 'ثقة صحيح الحديث'],
+    ['positive', 'صحيح الحديث'], ['positive', 'صحيح الرواية'],
+    ['positive', 'حسن الحديث'], ['positive', 'جليل القدر'],
+    ['positive', 'عظيم الشأن'], ['positive', 'كبير المنزلة'],
+    ['positive', 'من أجلاء أصحابنا'], ['positive', 'أجلاء أصحابنا'],
+    ['positive', 'وجه من وجوه أصحابنا'], ['positive', 'وجه أصحابنا'],
+    ['positive', 'لا بأس به'], ['positive', 'لا بأس بروايته'],
+    ['positive', 'لا يحتاج إلى توثيق'], ['positive', 'مقبول الرواية'],
+    ['positive', 'صالح الحديث'], ['positive', 'مستقيم الحديث'],
+    ['positive', 'نقي الحديث'],
+    ['positive', 'ثقة'], ['positive', 'ثقات'], ['positive', 'صدوق'],
+    ['positive', 'موثق'], ['positive', 'موثوق'], ['positive', 'التوثيق'],
+    ['positive', 'توثيقه'], ['positive', 'وثاقة'], ['positive', 'وثاقته'],
+    ['positive', 'عدالة'], ['positive', 'العدالة'], ['positive', 'عدالته'],
+    ['positive', 'الوثاقة'], ['positive', 'عادل'],
+    ['positive', 'حسن'], ['positive', 'حسنه'], ['positive', 'صحيح'],
+    ['positive', 'صحيحة'], ['positive', 'جليل'], ['positive', 'الأجلة'],
+    ['positive', 'أجلاء'], ['positive', 'الأجلاء'], ['positive', 'عين'], ['positive', 'وجه'],
+    ['positive', 'فاضل'], ['positive', 'عالم'], ['positive', 'فقيه'],
+    ['positive', 'ممدوح'], ['positive', 'مقبول'], ['positive', 'ثبت'],
+    ['positive', 'حجة'], ['positive', 'صالح'], ['positive', 'مستقيم'],
+    ['positive', 'سليم'],
+    ['negative', 'يروي عن الضعفاء كثيرا'], ['negative', 'يروي عن الضعفاء'],
+    ['negative', 'روى عن الضعفاء كثيرا'], ['negative', 'روى عن الضعفاء'],
+    ['negative', 'ضعيف جدا'], ['negative', 'ضعيف الحديث'],
+    ['negative', 'ضعيف في الحديث'], ['negative', 'ضعيف في حديثه'],
+    ['negative', 'ضعيف في روايته'], ['negative', 'منكر الحديث'],
+    ['negative', 'فاسد المذهب'], ['negative', 'فاسد الحديث'],
+    ['negative', 'فاسد العقيدة'], ['negative', 'مضطرب الحديث'],
+    ['negative', 'مختلط الأمر'], ['negative', 'لا يعول عليه'],
+    ['negative', 'لا يلتفت إليه'], ['negative', 'لا يلتفت إلى مصنفاته'],
+    ['negative', 'يضع الحديث'], ['negative', 'يرمى بالغلو'],
+    ['negative', 'مطعون عليه'], ['negative', 'ليس بثقة'],
+    ['negative', 'غير ثقة'], ['negative', 'لم تثبت وثاقته'],
+    ['negative', 'لا تدل على وثاقته'], ['negative', 'لا يدل على التوثيق'],
+    ['negative', 'لا تدل على التوثيق'], ['negative', 'لا تدل على العدالة'],
+    ['negative', 'لا يدل على العدالة'],
+    ['negative', 'لا تدل على وثاقته ولا حسنه'],
+    ['negative', 'لا يدل لا على التوثيق ولا على العدالة'],
+    ['negative', 'لا تكشف عن العدالة'],
+    ['negative', 'لا يعتمد عليه'], ['negative', 'تضعيف'],
+    ['negative', 'ضعيف'], ['negative', 'ضعيفا'], ['negative', 'ضعفه'],
+    ['negative', 'تضعيفه'], ['negative', 'كذاب'], ['negative', 'وضاع'],
+    ['negative', 'غال'], ['negative', 'غاليا'], ['negative', 'غالي'],
+    ['negative', 'الغلو'], ['negative', 'مضطرب'], ['negative', 'مضطربا'],
+    ['negative', 'مختلط'], ['negative', 'مخلط'], ['negative', 'مخلطا'],
+    ['negative', 'مطعون'], ['negative', 'ملعون'], ['negative', 'متهم'],
+    ['negative', 'فاسد'], ['negative', 'منكر'], ['negative', 'واقفي'],
+    ['negative', 'فطحي'], ['negative', 'بتري'], ['negative', 'ناصبي'],
+    ['negative', 'مرجئ'], ['negative', 'زيدي'],
+    ['mixed', 'يعرف حديثه تارة وينكر أخرى'], ['mixed', 'حديثه يعرف وينكر'],
+    ['mixed', 'يعرف حديثه وينكر'], ['mixed', 'يعرف وينكر'],
+    ['mixed', 'بين بين'], ['mixed', 'مجهول الحال'],
+    ['mixed', 'ضعفه لم يثبت'], ['mixed', 'لا تدل على ضعفه'],
+    ['mixed', 'مختلف فيه'], ['mixed', 'مجهول'], ['mixed', 'مجهولا'],
+    ['mixed', 'مهمل']
+  ].map(([kind, term]) => ({kind, term, words: terms(term)}))
+    .sort((a, b) => b.words.length - a.words.length
+      || b.term.length - a.term.length);
+  const JUDGMENT_TERMS = JUDGMENT_TERM_DEFS.map(x => x.term);
+  // ألفاظ قد تكون أسماء أشخاص (حسن بن فلان، عين...) فلا تتلون في سياق الاسم.
+  const JUDGMENT_NAME_GUARD = new Set(['حسن', 'عين', 'وجه', 'فاضل',
+    'عالم', 'صالح', 'سليم', 'ثبت', 'حجة']);
+  function judgmentMatches(text, phrase) {
+    const {parts, wordAt, clean} = wordParts(text);
+    const nameMarked = new Set([...nameMarkedParts(parts, wordAt, phrase)]
+      .map(i => wordAt.indexOf(i)));
+    const matches = [];
+    for (let s = 0; s < wordAt.length;) {
+      if (nameMarked.has(s)) { s++; continue; }
+      let hit = null;
+      for (const def of JUDGMENT_TERM_DEFS) {
+        const n = def.words.length;
+        if (s + n > wordAt.length) continue;
+        let ok = true;
+        for (let k = 0; k < n; k++) {
+          const word = clean[s + k];
+          const wanted = def.words[k];
+          // واو/فاء العطف ملتصقة بأول اللفظ: «وضعيف»، «فثقة».
+          const prefixed = k === 0 && word.length === wanted.length + 1
+            && (word[0] === 'و' || word[0] === 'ف')
+            && word.slice(1) === wanted;
+          if (word !== wanted && !prefixed) { ok = false; break; }
+          if (nameMarked.has(s + k)) { ok = false; break; }
+        }
+        if (!ok) continue;
+        if (n === 1 && JUDGMENT_NAME_GUARD.has(def.words[0])
+            && (clean[s - 1] === 'بن' || clean[s - 1] === 'ابن'
+              || clean[s + 1] === 'بن' || clean[s + 1] === 'ابن')) continue;
+        hit = def;
+        break;
+      }
+      if (hit) {
+        matches.push({start: s, end: s + hit.words.length, kind: hit.kind,
+          term: hit.term,
+          text: wordAt.slice(s, s + hit.words.length)
+            .map(i => parts[i]).join(' ')});
+        s += hit.words.length;
+      } else s++;
+    }
+    return {parts, wordAt, nameMarked, matches};
+  }
+  function judgmentTermsIn(text) {
+    return judgmentMatches(text, '').matches
+      .map(({term, kind, text: found}) => ({term, kind, text: found}));
+  }
+  function highlightJudgmentTerms(text, phrase) {
+    // نص الترجمة: اسم الراوي بلونه، وألفاظ الحكم بلونها حسب نوعها،
+    // دون تداخل بين التلوينين ودون تغيير النص الأصلي.
+    const {parts, wordAt, nameMarked, matches} = judgmentMatches(text, phrase);
+    const kindAt = new Map();
+    for (const m of matches)
+      for (let s = m.start; s < m.end; s++) kindAt.set(s, m.kind);
+    const wordIndex = new Map(wordAt.map((partIndex, s) => [partIndex, s]));
+    const kindLabel = {positive: 'لفظ توثيق أو مدح',
+      negative: 'لفظ تضعيف أو ذم', mixed: 'لفظ حكم بين بين'};
+    return parts.map((part, i) => {
+      const s = wordIndex.get(i);
+      if (s === undefined) return escapeHtml(part);
+      if (nameMarked.has(s))
+        return '<mark class="narrator-name-mark">' + escapeHtml(part) + '</mark>';
+      const kind = kindAt.get(s);
+      return kind
+        ? '<mark class="judgment-term judgment-' + kind + '" title="'
+          + kindLabel[kind] + '">' + escapeHtml(part) + '</mark>'
+        : escapeHtml(part);
+    }).join('');
   }
   function snippet(text, query, mode, radius) {
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
@@ -580,7 +724,9 @@
     return {book, unit, exact: false, page: clamped,
       recordI: unit.start + (clamped - unit.pageStart), sequenceRecordI};
   }
-  return {normalize, terms, escapeHtml, highlight, highlightPhrase, snippet, search, toggleBookmark, bookmarks,
+  return {normalize, terms, escapeHtml, highlight, highlightPhrase,
+    highlightJudgmentTerms, judgmentTermsIn, JUDGMENT_TERMS,
+    snippet, search, toggleBookmark, bookmarks,
     decodePostings, expandTerm, shardKey, resolveShardKey, termIds, indexSearch,
     paginate, bookForId, summarizeHits, groupRecords,
     nameKey, cleanNarratorName, extractIsnads, narratorOccurrences, INLINE_NARRATOR_BOOKS,

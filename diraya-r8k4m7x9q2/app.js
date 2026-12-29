@@ -69,9 +69,11 @@ function renderReaderText(record){
   const box = $('readerText');
   const occurrences = S.narratorOccurrences(record.text, record.book);
   if (!occurrences.length) {
-    box.innerHTML = currentMode === 'phrase'
-      ? S.highlightPhrase(record.text, currentQuery)
-      : S.highlight(record.text, currentQuery, currentMode);
+    box.innerHTML = record.section === 'rijal'
+      ? S.highlightJudgmentTerms(record.text, currentQuery)
+      : currentMode === 'phrase'
+        ? S.highlightPhrase(record.text, currentQuery)
+        : S.highlight(record.text, currentQuery, currentMode);
     return;
   }
   let html = '', cursor = 0;
@@ -135,6 +137,12 @@ function verdictClass(verdict){
 }
 function verdictBadge(verdict){
   return '<span class="verdict ' + verdictClass(verdict) + '">' + S.escapeHtml(verdict) + '</span>';
+}
+function judgmentLegendHtml(){
+  return '<p class="meta judgment-legend">ألفاظ الحكم ملوّنة تلقائيًا في نص الترجمة: ' +
+    '<mark class="judgment-term judgment-positive">توثيق ومدح</mark> ' +
+    '<mark class="judgment-term judgment-negative">تضعيف وذم</mark> ' +
+    '<mark class="judgment-term judgment-mixed">بين بين ومجهول</mark></p>';
 }
 async function ensureNarrators(){
   if (!narratorPromise) narratorPromise = fetchJson('data/full/narrators.json')
@@ -249,6 +257,7 @@ async function showNarrator(name, narrationRecord, chosen, context){
   } else {
     head += '<p>مطابقة عنوان/موضع مفهرس في كتب الرجال. الحكم مستخرج من عبارة صريحة في الترجمة إن ظهرت، وإلا فهو غير محسوم؛ وغياب الحكم في مصدر مستخرج أو قائمة أصحاب لا يلغي حكمًا صريحًا وحيدًا في مصدر آخر بنفس العنوان.</p>';
   }
+  head += judgmentLegendHtml();
   if (counts.length) {
     head += '<h4 class="sayings-title">كل أقوال كتب الرجال فيه — ' +
       totalPositions.toLocaleString('ar-EG') + ' موضعًا مفهرسًا</h4>' +
@@ -282,7 +291,7 @@ async function showNarrator(name, narrationRecord, chosen, context){
       (c.pages && c.pages.length > 1
         ? ' (' + c.pages.length.toLocaleString('ar-EG') + ' مواضع قائمة مجمّعة)' : '') +
       (c.sourceNote ? '<br>مصدر الفهرسة: ' + S.escapeHtml(c.sourceNote) : '') +
-      (c.evidence ? '<br>دليل الحكم: ' + S.escapeHtml(c.evidence) : '<br>لا عبارة حكم صريحة مستخرجة من هذه الترجمة.') +
+      (c.evidence ? '<br>دليل الحكم: ' + S.highlightJudgmentTerms(c.evidence) : '<br>لا عبارة حكم صريحة مستخرجة من هذه الترجمة.') +
       '</p><div class="narrator-actions"><button type="button" data-open-saying="' + c.i +
       '">فتح موضعه في كتابه — الاسم ملوّن</button></div>' +
       '<div class="rijal-text" data-saying-text="' + c.i + '">جاري تحميل نص القول…</div>' +
@@ -348,7 +357,7 @@ async function showNarrator(name, narrationRecord, chosen, context){
       if (panel.dataset.narratorName !== name) return;
       const box = panel.querySelector('[data-saying-text="' + c.i + '"]');
       if (box) box.innerHTML = record
-        ? S.highlightPhrase(record.text, presentNamePhrase(record, c.title || name))
+        ? S.highlightJudgmentTerms(record.text, presentNamePhrase(record, c.title || name))
         : 'تعذر تحميل نص القول.';
     }).catch(() => {
       const box = panel.querySelector('[data-saying-text="' + c.i + '"]');
@@ -419,6 +428,7 @@ async function openRijalNarrator(group){
     (similar.length
       ? '<p class="meta">أسماء مشابهة ليست هي هذا الراوي بالضرورة: ' +
         similar.map(g => S.escapeHtml(g.name)).join(' · ') + '</p>' : '') +
+    judgmentLegendHtml() +
     '<div id="rijalSources"><p class="empty">جاري تحميل الترجمات بمصادرها…</p></div>' +
     '<div id="rijalMentions"><p class="empty">جاري جمع مواضع ذكر الاسم في كتب الرجال…</p></div>';
   page.scrollIntoView({behavior:'smooth', block:'start'});
@@ -437,7 +447,7 @@ async function openRijalNarrator(group){
       ' · صفحة ' + S.escapeHtml((entry.pages || [entry.page]).join('، ')) +
       (entry.positions > 1 ? ' (' + entry.positions.toLocaleString('ar-EG') + ' مواضع قائمة مجمّعة للعرض)' : '') +
       (entry.sourceNote ? '<br>مصدر الفهرسة: ' + S.escapeHtml(entry.sourceNote) : '') +
-      (entry.evidence ? '<br>دليل الحكم: ' + S.escapeHtml(entry.evidence) : '<br>لا عبارة حكم صريحة مستخرجة من هذه الترجمة.') +
+      (entry.evidence ? '<br>دليل الحكم: ' + S.highlightJudgmentTerms(entry.evidence) : '<br>لا عبارة حكم صريحة مستخرجة من هذه الترجمة.') +
       (clueText ? '<br>قرائن تمييز بالسياق:<br>' + clueText : '') +
       '</p><div class="narrator-actions"><button type="button">' + (entry.book === 'رجال البرقي' ? 'فتح صفحة القائمة كاملة' : 'فتح صفحة الترجمة كاملة') + '</button></div>' +
       '<div class="rijal-text">جاري تحميل نص الترجمة…</div>';
@@ -456,7 +466,7 @@ async function openRijalNarrator(group){
     sources.appendChild(article);
     loadTranslationText(entry).then(text => {
       article.querySelector('.rijal-text').innerHTML =
-        S.highlightPhrase(text, presentNamePhrase({text}, entry.title || group.name));
+        S.highlightJudgmentTerms(text, presentNamePhrase({text}, entry.title || group.name));
     }).catch(() => { article.querySelector('.rijal-text').textContent = 'تعذر تحميل نص الترجمة.'; });
   }
   try {
