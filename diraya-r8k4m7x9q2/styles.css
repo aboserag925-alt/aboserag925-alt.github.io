@@ -205,3 +205,19 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 .book-actions button,.book-actions .book-link{min-height:40px;padding:.35rem .7rem;display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);text-decoration:none;font:inherit;cursor:pointer}
 .book-actions .primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 @media (max-width:640px){.book-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:.7rem}}
+
+/* سبورة الراوي المنبثقة فوق مكان القراءة (طلبات إبراهيم، 2026-12-29) */
+body.narrator-open{overflow:hidden}
+.narrator-backdrop{position:fixed;inset:0;background:rgba(45,36,24,.55);z-index:60}
+.narrator-panel{position:fixed;z-index:61;inset-inline:0;top:1rem;margin:0 auto;width:min(920px,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;box-shadow:0 18px 50px rgba(45,36,24,.35)}
+.narrator-panel.narrator-inline{position:static;width:auto;max-height:none;overflow:visible;box-shadow:none;margin:.8rem 0}
+.narrator-panel .panel-head{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.narrator-close{margin-inline-start:auto;min-height:44px}
+.sayings-title{margin:.8rem 0 .4rem;color:var(--accent)}
+.narrator-counts{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
+.narrator-saying-chosen{outline:3px solid var(--accent2);outline-offset:1px}
+mark.narrator-name-mark,#readerText mark{background:#ffd34d;color:#4a2f00;font-weight:800;padding:0 .15em;border-radius:.25em;box-shadow:inset 0 -2px 0 var(--accent2)}
+@media(max-width:640px){
+  .narrator-panel{top:.5rem;width:calc(100vw - 1rem);max-height:calc(100dvh - 1rem);padding:.75rem}
+  .narrator-close{flex:1 1 100%;min-height:48px}
+}

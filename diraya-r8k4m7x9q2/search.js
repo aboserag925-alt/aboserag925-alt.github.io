@@ -32,6 +32,34 @@
       return hit ? '<mark>' + escapeHtml(part) + '</mark>' : escapeHtml(part);
     }).join('');
   }
+  function highlightPhrase(text, phrase) {
+    // تلوين الاسم كعبارة متصلة داخل صفحة ترجمته، لا كل كلمة منه على حدة
+    // (حتى لا تتلون «بن» في كل موضع). المقارنة على النص المطبّع
+    // مع الحفاظ على النص الأصلي كما هو.
+    const wanted = terms(phrase);
+    const raw = String(text || '');
+    if (!wanted.length) return escapeHtml(raw);
+    const parts = raw.split(/(\s+)/);
+    const wordAt = [];
+    parts.forEach((part, i) => { if (part.trim()) wordAt.push(i); });
+    const clean = part => normalize(part).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    const marked = new Set();
+    for (let s = 0; s + wanted.length <= wordAt.length; s++) {
+      let ok = true;
+      for (let k = 0; k < wanted.length; k++)
+        if (clean(parts[wordAt[s + k]]) !== wanted[k]) { ok = false; break; }
+      if (ok) for (let k = 0; k < wanted.length; k++) marked.add(wordAt[s + k]);
+    }
+    if (!marked.size) {
+      // لا عبارة متصلة (اختلاف إملائي مثلًا): لوّن الكلمات المميزة وحدها.
+      const distinctive = wanted.filter(w => w.length >= 3 && w !== 'بن' && w !== 'ابن');
+      for (const i of wordAt)
+        if (distinctive.includes(clean(parts[i]))) marked.add(i);
+    }
+    return parts.map((part, i) => marked.has(i)
+      ? '<mark class="narrator-name-mark">' + escapeHtml(part) + '</mark>'
+      : escapeHtml(part)).join('');
+  }
   function snippet(text, query, mode, radius) {
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
     const wanted = mode === 'phrase' ? [normalize(query)] : terms(query);
@@ -379,7 +407,19 @@
       || (BOOK_PRIORITY[a.book] ?? 99) - (BOOK_PRIORITY[b.book] ?? 99)
       || a.title.length - b.title.length || a.i - b.i);
     const top = candidates.slice(0, 8);
-    if (!top.length) return {name, status: 'none', verdict: 'غير محسوم', candidates: []};
+    // كل أقوال كتب الرجال في هذا الاسم للوحة المنبثقة: عنوان يبدأ بالاسم
+    // أو لقب صريح، دون أقارب يرد الاسم داخل عناوينهم. مواضع قائمة البرقي
+    // المجموعة تُحسب بعدد صفحاتها، فيظهر عدد صريح لكل كتاب.
+    const sayings = candidates
+      .filter(c => c.score >= 2 || c.aliasExact)
+      .sort((a, b) => (BOOK_PRIORITY[a.book] ?? 99) - (BOOK_PRIORITY[b.book] ?? 99) || a.i - b.i);
+    const countsMap = new Map();
+    for (const c of sayings)
+      countsMap.set(c.book, (countsMap.get(c.book) || 0) + (c.pages ? c.pages.length : 1));
+    const countsByBook = [...countsMap.entries()]
+      .map(([book, count]) => ({book, count}));
+    const withSayings = result => Object.assign(result, {sayings, countsByBook});
+    if (!top.length) return {name, status: 'none', verdict: 'غير محسوم', candidates: [], sayings: [], countsByBook: []};
     // نتيجة الاسم وحده قبل السياق، حتى لا يلغي سياق ضعيف حكمًا كان محسومًا.
     const byTitle = [...candidates].sort((a, b) => b.score - a.score
       || (BOOK_PRIORITY[a.book] ?? 99) - (BOOK_PRIORITY[b.book] ?? 99)
@@ -393,8 +433,8 @@
         && !(top[0].i === byTitle[0].i && top[0].direct && top[0].contextScore >= 4)
         && !(top[0].i !== byTitle[0].i && top[0].direct && top[0].contextScore >= 8)) {
       const ordered = [byTitle[0], ...top.filter(c => c.i !== byTitle[0].i)].slice(0, 8);
-      return {name, status: 'matched', verdict: baseVerdict !== 'غير محسوم' ? baseVerdict : byTitle[0].verdict,
-        confidence: 'عالية', reasons: byTitle[0].reasons, candidates: ordered};
+      return withSayings({name, status: 'matched', verdict: baseVerdict !== 'غير محسوم' ? baseVerdict : byTitle[0].verdict,
+        confidence: 'عالية', reasons: byTitle[0].reasons, candidates: ordered});
     }
     // تمييز بالسياق: مطابقة شيخ/تلميذ مباشرة وفارق واضح عن الثاني.
     // عندها تُعرف الهوية ولو بقي الحكم نفسه «غير محسوم/مختلف فيه».
@@ -410,13 +450,13 @@
       if (!rivals.length || samePerson) {
         const verdicts = [...new Set([top[0], ...rivals].map(c => c.verdict)
           .filter(v => v !== 'غير محسوم'))];
-        return {name, status: 'distinguished',
+        return withSayings({name, status: 'distinguished',
           verdict: verdicts.length === 1 ? verdicts[0]
             : verdicts.length > 1 ? 'مختلف فيه' : 'غير محسوم',
           confidence: top[0].contextScore >= 7 ? 'عالية' : 'متوسطة',
           reasons: top[0].reasons.concat(samePerson
             ? ['أقرب المرشحين مصادر أخرى تبدو لنفس الشخص باللقب المميز المشترك، وأحكامها معروضة عند كل مصدر'] : []),
-          candidates: top};
+          candidates: top});
       }
     }
     if (hasContext) {
@@ -426,25 +466,25 @@
       const exactVerdicts = explicitVerdicts(exact);
       const single = exact.length === 1 && top[0] === exact[0];
       if (single || (top[0].score === 3 && exactVerdicts.length === 1)) {
-        return {name, status: 'matched',
+        return withSayings({name, status: 'matched',
           verdict: exactVerdicts.length === 1 ? exactVerdicts[0] : top[0].verdict,
-          confidence: 'عالية', reasons: top[0].reasons, candidates: top};
+          confidence: 'عالية', reasons: top[0].reasons, candidates: top});
       }
-      return {name, status: 'ambiguous',
+      return withSayings({name, status: 'ambiguous',
         verdict: baseVerdict !== 'غير محسوم' ? baseVerdict : 'غير محسوم',
-        confidence: 'غير محسومة', reasons: top[0].reasons, candidates: top};
+        confidence: 'غير محسومة', reasons: top[0].reasons, candidates: top});
     }
     // لقب مفرد مثل «السكوني» قد يطابق غير المقصود: لا حكم إلا بعنوان مطابق تمامًا.
     if (!key.includes(' ') && top[0].score < 3)
-      return {name, status: 'ambiguous', verdict: 'غير محسوم', candidates: top};
+      return withSayings({name, status: 'ambiguous', verdict: 'غير محسوم', candidates: top});
     const bestScore = top[0].score;
     const best = candidates.filter(c => c.score === bestScore);
     const verdicts = explicitVerdicts(best);
     const ambiguous = best.length > 1 && !(bestScore === 3 && verdicts.length === 1);
-    return {name, status: ambiguous ? 'ambiguous' : 'matched',
+    return withSayings({name, status: ambiguous ? 'ambiguous' : 'matched',
       verdict: verdicts.length === 1 ? verdicts[0]
         : best.length === 1 ? best[0].verdict : 'غير محسوم',
-      candidates: top};
+      candidates: top});
   }
 
   // --- مدخل واحد مجمّع للكتب الرجالية الشيعية وصفحة الراوي ---
@@ -540,7 +580,7 @@
     return {book, unit, exact: false, page: clamped,
       recordI: unit.start + (clamped - unit.pageStart), sequenceRecordI};
   }
-  return {normalize, terms, escapeHtml, highlight, snippet, search, toggleBookmark, bookmarks,
+  return {normalize, terms, escapeHtml, highlight, highlightPhrase, snippet, search, toggleBookmark, bookmarks,
     decodePostings, expandTerm, shardKey, resolveShardKey, termIds, indexSearch,
     paginate, bookForId, summarizeHits, groupRecords,
     nameKey, cleanNarratorName, extractIsnads, narratorOccurrences, INLINE_NARRATOR_BOOKS,

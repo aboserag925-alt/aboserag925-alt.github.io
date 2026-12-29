@@ -56,7 +56,9 @@ function renderReaderText(record){
   const box = $('readerText');
   const occurrences = S.narratorOccurrences(record.text, record.book);
   if (!occurrences.length) {
-    box.innerHTML = S.highlight(record.text, currentQuery, currentMode);
+    box.innerHTML = currentMode === 'phrase'
+      ? S.highlightPhrase(record.text, currentQuery)
+      : S.highlight(record.text, currentQuery, currentMode);
     return;
   }
   let html = '', cursor = 0;
@@ -73,9 +75,8 @@ function renderReaderText(record){
   box.querySelectorAll('[data-inline-narrator]').forEach(btn => {
     const occ = occurrences[Number(btn.dataset.inlineNarrator)];
     btn.onclick = () => showNarrator(occ.name, record, null, occ.context)
-      .then(() => $('narratorPanel').scrollIntoView({behavior:'smooth', block:'start'}))
       .catch(() => {
-        $('narratorPanel').hidden = false;
+        openNarratorOverlay();
         $('narratorPanel').innerHTML = '<p class="empty">تعذر تحميل ترجمة الراوي.</p>';
       });
   });
@@ -102,6 +103,13 @@ async function openRecord(record, query, mode, options){
   localStorage.setItem('diraya-last-reading', record.id);
   renderIsnad(record).catch(() => { $('isnadPanel').hidden = true; });
   document.querySelector('.reader').scrollIntoView({behavior:'smooth', block:'start'});
+  if (options && options.scrollToHighlight) {
+    // الوصول لموضع الراوي في صفحة ترجمته: الاسم ملوّن ونقف عنده مباشرة.
+    requestAnimationFrame(() => {
+      const mark = document.querySelector('#readerText mark');
+      if (mark) mark.scrollIntoView({behavior:'smooth', block:'center'});
+    });
+  }
 }
 
 function verdictClass(verdict){
@@ -121,7 +129,7 @@ async function ensureNarrators(){
 }
 async function renderIsnad(record){
   const panel = $('isnadPanel'), box = $('isnadChains');
-  $('narratorPanel').hidden = true;
+  closeNarratorOverlay(false);
   if (record.section === 'sunni') { panel.hidden = true; return; }
   const chains = S.extractIsnads(record.text);
   if (!chains.length) { panel.hidden = true; box.innerHTML = ''; return; }
@@ -162,7 +170,7 @@ async function renderIsnad(record){
         + (match.status === 'distinguished'
           ? '<span class="verdict verdict-distinguished">مميَّز بالسياق</span>' : '');
       btn.onclick = () => showNarrator(name, record, null, context).catch(() => {
-        $('narratorPanel').hidden = false;
+        openNarratorOverlay();
         $('narratorPanel').innerHTML = '<p class="empty">تعذر تحميل ترجمة الراوي.</p>';
       });
       row.appendChild(btn);
@@ -170,14 +178,52 @@ async function renderIsnad(record){
     box.appendChild(row);
   });
 }
+// سبورة الراوي: لوحة منبثقة فوق مكان القراءة، فلا تتحرك الشاشة عن
+// الصفحة والسند، والإغلاق يرجع لنفس الموضع والزر الذي فُتحت منه.
+let narratorReturnScroll = null, narratorReturnFocus = null;
+function openNarratorOverlay(){
+  const panel = $('narratorPanel');
+  if (panel.hidden || panel.classList.contains('narrator-inline')) {
+    narratorReturnScroll = window.scrollY;
+    narratorReturnFocus = document.activeElement;
+  }
+  panel.classList.remove('narrator-inline');
+  panel.hidden = false;
+  const backdrop = $('narratorBackdrop');
+  if (backdrop) backdrop.hidden = false;
+  document.body.classList.add('narrator-open');
+}
+function closeNarratorOverlay(restore){
+  const panel = $('narratorPanel');
+  if (!panel) return;
+  panel.hidden = true;
+  panel.classList.remove('narrator-inline');
+  const backdrop = $('narratorBackdrop');
+  if (backdrop) backdrop.hidden = true;
+  document.body.classList.remove('narrator-open');
+  if (restore && narratorReturnScroll != null) {
+    window.scrollTo(0, narratorReturnScroll);
+    if (narratorReturnFocus && narratorReturnFocus.focus)
+      narratorReturnFocus.focus({preventScroll: true});
+  }
+  narratorReturnScroll = null; narratorReturnFocus = null;
+}
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('narratorPanel').hidden
+      && !$('narratorPanel').classList.contains('narrator-inline'))
+    closeNarratorOverlay(true);
+});
 async function showNarrator(name, narrationRecord, chosen, context){
   await ensureNarrators();
   const match = S.matchNarrator(name, narratorData, context);
   const panel = $('narratorPanel');
-  panel.hidden = false;
   const candidate = chosen || match.candidates[0] || null;
+  const sayings = match.sayings || [];
+  const counts = match.countsByBook || [];
+  const totalPositions = counts.reduce((sum, x) => sum + x.count, 0);
   let head = '<div class="panel-head"><h3>ترجمة: ' + S.escapeHtml(name) + '</h3>' +
-    verdictBadge(match.verdict) + '</div>';
+    verdictBadge(match.verdict) +
+    '<button type="button" id="narratorClose" class="narrator-close" aria-label="إغلاق اللوحة والرجوع لمكان القراءة">✕ إغلاق</button></div>';
   if (match.status === 'none') {
     head += '<p><strong>مجهول/غير محسوم:</strong> لا توجد مطابقة مؤكدة لهذا الاسم في عناوين كتب الرجال المتاحة، فلا نعرض ترجمة مخترعة.</p>';
   } else if (match.status === 'distinguished') {
@@ -188,6 +234,15 @@ async function showNarrator(name, narrationRecord, chosen, context){
     head += '<p><strong>غير محسوم:</strong> توجد أكثر من ترجمة محتملة بهذا الاسم/اللقب، وسياق السند لا يكفي وحده للتمييز. المرشحون مرتبون بالأقرب سياقيًا مع سبب قرب كل واحد، واختر من القائمة للتحقق؛ لا حكم مفروض من الاسم وحده.</p>';
   } else {
     head += '<p>مطابقة عنوان/موضع مفهرس في كتب الرجال. الحكم مستخرج من عبارة صريحة في الترجمة إن ظهرت، وإلا فهو غير محسوم؛ وغياب الحكم في مصدر مستخرج أو قائمة أصحاب لا يلغي حكمًا صريحًا وحيدًا في مصدر آخر بنفس العنوان.</p>';
+  }
+  if (counts.length) {
+    head += '<h4 class="sayings-title">كل أقوال كتب الرجال فيه — ' +
+      totalPositions.toLocaleString('ar-EG') + ' موضعًا مفهرسًا</h4>' +
+      '<div class="group-summary narrator-counts">' + counts.map(x =>
+        '<span class="chip"><strong>' + S.escapeHtml(x.book) + '</strong>: ' +
+        x.count.toLocaleString('ar-EG') + (x.count === 1 ? ' موضع' : ' مواضع') +
+        '</span>').join('') + '</div>' +
+      '<p class="meta">مواضع قائمة أصحاب البرقي المتكررة معروضة مجمّعة بصفحاتها ومحسوبة بعددها في العدد أعلاه.</p>';
   }
   let candidatesHtml = '';
   if (match.candidates.length) {
@@ -201,52 +256,86 @@ async function showNarrator(name, narrationRecord, chosen, context){
         ? '<br><span class="meta">سبب القرب سياقيًا: ' + S.escapeHtml(c.reasons.join('؛ ')) + '</span>' : '') +
       '</button>').join('') + '</div>';
   }
+  const sayingsHtml = sayings.length
+    ? '<div class="narrator-sayings">' + sayings.map(c =>
+      '<article class="rijal-source narrator-saying' +
+      (candidate && c.i === candidate.i ? ' narrator-saying-chosen' : '') +
+      '" data-saying-i="' + c.i + '">' +
+      '<h4>' + S.escapeHtml(c.title) + ' ' + verdictBadge(c.verdict) + '</h4>' +
+      '<p class="meta">المصدر: ' + S.escapeHtml(c.book) + ' · جزء ' + S.escapeHtml(c.part) +
+      ' · صفحة ' + S.escapeHtml((c.pages || [c.page]).join('، ')) +
+      (c.pages && c.pages.length > 1
+        ? ' (' + c.pages.length.toLocaleString('ar-EG') + ' مواضع قائمة مجمّعة)' : '') +
+      (c.sourceNote ? '<br>مصدر الفهرسة: ' + S.escapeHtml(c.sourceNote) : '') +
+      (c.evidence ? '<br>دليل الحكم: ' + S.escapeHtml(c.evidence) : '<br>لا عبارة حكم صريحة مستخرجة من هذه الترجمة.') +
+      '</p><div class="narrator-actions"><button type="button" data-open-saying="' + c.i +
+      '">فتح موضعه في كتابه — الاسم ملوّن</button></div>' +
+      '<div class="rijal-text" data-saying-text="' + c.i + '">جاري تحميل نص القول…</div>' +
+      '</article>').join('') + '</div>'
+    : '<p class="empty">لا أقوال مفهرسة معروضة لهذا الاسم.</p>';
+  openNarratorOverlay();
+  panel.dataset.narratorName = name;
   panel.innerHTML = head + candidatesHtml +
-    '<div class="narrator-actions"><button type="button" id="narratorBack">رجوع للسند</button>' +
-    (candidate ? '<button type="button" id="narratorOpenFull">فتح صفحة الترجمة كاملة</button>' : '') +
+    '<div class="narrator-actions"><button type="button" id="narratorBack">رجوع لمكان القراءة والسند</button>' +
+    (candidate ? '<button type="button" id="narratorOpenFull">فتح صفحة الترجمة كاملة — الاسم ملوّن</button>' : '') +
     '<button type="button" id="narratorSearch">بحث بالاسم في الرجال</button></div>' +
-    '<div id="narratorTranslation" class="narrator-text">جاري تحميل الترجمة…</div>';
+    sayingsHtml;
+  panel.scrollTop = 0;
+  const closeBtn = $('narratorClose');
+  if (closeBtn) { closeBtn.onclick = () => closeNarratorOverlay(true); closeBtn.focus({preventScroll: true}); }
+  const backdrop = $('narratorBackdrop');
+  if (backdrop) backdrop.onclick = () => closeNarratorOverlay(true);
   panel.querySelectorAll('[data-narrator-i]').forEach(btn => {
     btn.onclick = () => {
       const c = match.candidates.find(x => x.i === Number(btn.dataset.narratorI));
-      if (c) showNarrator(name, narrationRecord, c, context);
+      if (c) showNarrator(name, narrationRecord, c, context).then(() => {
+        const article = panel.querySelector('[data-saying-i="' + c.i + '"]');
+        if (article) article.scrollIntoView({block: 'start'});
+      });
     };
   });
-  $('narratorBack').onclick = () => {
-    panel.hidden = true;
-    $('isnadPanel').scrollIntoView({behavior:'smooth', block:'start'});
-  };
+  $('narratorBack').onclick = () => closeNarratorOverlay(true);
   $('narratorSearch').onclick = () => {
+    closeNarratorOverlay(false);
     $('query').value = name;
     document.querySelectorAll('input[name=section]').forEach(x => { x.checked = x.value === 'rijal'; });
     runSearch(name, '', 'all', ['rijal']).catch(showSearchError);
     document.querySelector('.results-panel').scrollIntoView({behavior:'smooth', block:'start'});
   };
-  if (!candidate) {
-    $('narratorTranslation').textContent = 'لا ترجمة معروضة لعدم وجود مطابقة مؤكدة.';
-  } else {
-    const record = await loadRecord(candidate.i);
-    const box = $('narratorTranslation');
-    if (box && record) {
-      box.innerHTML = '<p class="meta">' + S.escapeHtml(candidate.book) + ' · جزء ' +
-        S.escapeHtml(candidate.part) + ' · صفحة ' + S.escapeHtml((candidate.pages || [candidate.page]).join('، ')) +
-        (candidate.sourceNote ? '<br>مصدر الفهرسة: ' + S.escapeHtml(candidate.sourceNote) : '') +
-        (candidate.evidence ? '<br>دليل الحكم: ' + S.escapeHtml(candidate.evidence) : '') +
-        '</p>' + S.escapeHtml(record.text);
-    }
-    const full = $('narratorOpenFull');
-    if (full && record) full.onclick = async () => {
-      narrationReturn = narrationRecord;
-      await openRecord(record, '', 'all');
-      const backPanel = $('narratorPanel');
-      backPanel.hidden = false;
-      backPanel.innerHTML = '<div class="narrator-actions"><button type="button" id="returnNarration">رجوع للرواية والسند</button></div>';
-      $('returnNarration').onclick = () => openRecord(narrationReturn, '', 'all');
+  const openSaying = async c => {
+    const record = await loadRecord(c.i);
+    if (!record) return;
+    narrationReturn = narrationRecord;
+    closeNarratorOverlay(false);
+    await openRecord(record, name, 'phrase', {scrollToHighlight: true});
+    const backPanel = $('narratorPanel');
+    backPanel.classList.add('narrator-inline');
+    backPanel.hidden = false;
+    backPanel.innerHTML = '<div class="narrator-actions"><button type="button" id="returnNarration">رجوع للرواية والسند</button></div>';
+    $('returnNarration').onclick = () => openRecord(narrationReturn, '', 'all');
+  };
+  panel.querySelectorAll('[data-open-saying]').forEach(btn => {
+    btn.onclick = () => {
+      const c = sayings.find(x => x.i === Number(btn.dataset.openSaying));
+      if (c) openSaying(c);
     };
+  });
+  const full = $('narratorOpenFull');
+  if (full && candidate) full.onclick = () => openSaying(candidate);
+  // نص كل قول في مكانه، واسم الراوي ملوّن داخله ليُرى فورًا.
+  for (const c of sayings) {
+    loadRecord(c.i).then(record => {
+      if (panel.dataset.narratorName !== name) return;
+      const box = panel.querySelector('[data-saying-text="' + c.i + '"]');
+      if (box) box.innerHTML = record
+        ? S.highlightPhrase(record.text, name)
+        : 'تعذر تحميل نص القول.';
+    }).catch(() => {
+      const box = panel.querySelector('[data-saying-text="' + c.i + '"]');
+      if (box) box.textContent = 'تعذر تحميل نص القول.';
+    });
   }
-  panel.scrollIntoView({behavior:'smooth', block:'start'});
 }
-
 async function loadTranslationText(entry){
   const parts = [];
   let record = await loadRecord(entry.i);
@@ -297,6 +386,11 @@ async function openRijalNarrator(group){
     '<p>' + group.entries.length.toLocaleString('ar-EG') +
     ' ترجمة/موضع مفهرس في ' + group.books.length.toLocaleString('ar-EG') +
     ' كتابًا: ' + S.escapeHtml(group.books.join('، ')) + '.</p>' +
+    '<div class="group-summary narrator-counts">' + group.books.map(book =>
+      '<span class="chip"><strong>' + S.escapeHtml(book) + '</strong>: ' +
+      group.entries.filter(e => e.book === book)
+        .reduce((sum, e) => sum + (e.positions || 1), 0).toLocaleString('ar-EG') +
+      ' موضعًا</span>').join('') + '</div>' +
     (group.entries.length > 1
       ? '<p><strong>تنبيه اشتراك:</strong> العنوان نفسه ورد في أكثر من مصدر/موضع؛ قد يكون شخصًا واحدًا وقد يكون مشتركًا بين أكثر من راوٍ، فلا يُحسم الاتحاد من الاسم وحده. راجع كل مصدر بجزئه وصفحته وحكمه.</p>'
       : '<p>ترجمة/موضع مفهرس واحد في البيانات؛ مواضع ذكر الاسم الكامل في بقية كتب الرجال مجمّعة أسفلها بمصادرها.</p>') +
@@ -329,11 +423,12 @@ async function openRijalNarrator(group){
       '<div class="rijal-text">جاري تحميل نص الترجمة…</div>';
     article.querySelector('button').onclick = async () => {
       const record = await loadRecord(entry.i);
-      if (record) openRecord(record, group.name, 'all');
+      if (record) openRecord(record, group.name, 'phrase', {scrollToHighlight: true});
     };
     sources.appendChild(article);
     loadTranslationText(entry).then(text => {
-      article.querySelector('.rijal-text').textContent = text;
+      article.querySelector('.rijal-text').innerHTML =
+        S.highlightPhrase(text, group.name);
     }).catch(() => { article.querySelector('.rijal-text').textContent = 'تعذر تحميل نص الترجمة.'; });
   }
   try {
@@ -357,7 +452,7 @@ async function openRijalNarrator(group){
         S.escapeHtml(record.part) + ' · صفحة ' + S.escapeHtml(record.page) +
         '<br><span class="meta">' + S.escapeHtml(record.title) + '</span><br>' +
         S.highlight(S.snippet(record.text, group.name, 'phrase'), group.name, 'phrase');
-      btn.onclick = () => openRecord(record, group.name, 'phrase');
+      btn.onclick = () => openRecord(record, group.name, 'phrase', {scrollToHighlight: true});
       list.appendChild(btn);
     }
     if (mentions.records.length > 30) {
