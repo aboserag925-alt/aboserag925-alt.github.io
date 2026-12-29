@@ -52,6 +52,19 @@ function bookRangeOf(record){
   const book = bookMeta(record);
   return (book.ranges || []).find(([a, b]) => record.i >= a && record.i <= b) || [record.i, record.i];
 }
+// أطول بداية من عنوان الترجمة موجودة فعلًا متصلة في نص الصفحة،
+// حتى يقف التلوين عند عنوان الترجمة نفسه لا عند ذكر سابق للاسم،
+// وحتى لو انقطع العنوان عند آخر الصفحة (كترجمة حفص بن غياث في النجاشي).
+function presentNamePhrase(record, titleOrName){
+  const tokens = S.terms(titleOrName);
+  while (tokens.length && !/[\p{L}]/u.test(tokens[0])) tokens.shift();
+  const hay = S.normalize(record && record.text);
+  for (let len = Math.min(7, tokens.length); len >= Math.min(3, tokens.length); len--) {
+    const phrase = tokens.slice(0, len).join(' ');
+    if (phrase && hay.includes(phrase)) return phrase;
+  }
+  return tokens.slice(0, 3).join(' ') || String(titleOrName || '');
+}
 function renderReaderText(record){
   const box = $('readerText');
   const occurrences = S.narratorOccurrences(record.text, record.book);
@@ -106,7 +119,8 @@ async function openRecord(record, query, mode, options){
   if (options && options.scrollToHighlight) {
     // الوصول لموضع الراوي في صفحة ترجمته: الاسم ملوّن ونقف عنده مباشرة.
     requestAnimationFrame(() => {
-      const mark = document.querySelector('#readerText mark');
+      const mark = document.querySelector('#readerText .narrator-name-mark')
+        || document.querySelector('#readerText mark');
       if (mark) mark.scrollIntoView({behavior:'smooth', block:'center'});
     });
   }
@@ -252,6 +266,7 @@ async function showNarrator(name, narrationRecord, chosen, context){
       '<br><span class="meta">' + S.escapeHtml(c.book) + ' · جزء ' + S.escapeHtml(c.part) +
       ' · صفحة ' + S.escapeHtml((c.pages || [c.page]).join('، ')) + '</span>' +
       (c.sourceNote ? '<br><span class="meta">مصدر الفهرسة: ' + S.escapeHtml(c.sourceNote) + '</span>' : '') +
+      '<br><span class="meta">اضغط الكارت للدخول إلى موضع الترجمة في الكتاب</span>' +
       (c.reasons && c.reasons.length
         ? '<br><span class="meta">سبب القرب سياقيًا: ' + S.escapeHtml(c.reasons.join('؛ ')) + '</span>' : '') +
       '</button>').join('') + '</div>';
@@ -260,7 +275,7 @@ async function showNarrator(name, narrationRecord, chosen, context){
     ? '<div class="narrator-sayings">' + sayings.map(c =>
       '<article class="rijal-source narrator-saying' +
       (candidate && c.i === candidate.i ? ' narrator-saying-chosen' : '') +
-      '" data-saying-i="' + c.i + '">' +
+      '" data-saying-i="' + c.i + '" title="اضغط الكارت للدخول إلى موضع الترجمة في الكتاب">' +
       '<h4>' + S.escapeHtml(c.title) + ' ' + verdictBadge(c.verdict) + '</h4>' +
       '<p class="meta">المصدر: ' + S.escapeHtml(c.book) + ' · جزء ' + S.escapeHtml(c.part) +
       ' · صفحة ' + S.escapeHtml((c.pages || [c.page]).join('، ')) +
@@ -288,10 +303,7 @@ async function showNarrator(name, narrationRecord, chosen, context){
   panel.querySelectorAll('[data-narrator-i]').forEach(btn => {
     btn.onclick = () => {
       const c = match.candidates.find(x => x.i === Number(btn.dataset.narratorI));
-      if (c) showNarrator(name, narrationRecord, c, context).then(() => {
-        const article = panel.querySelector('[data-saying-i="' + c.i + '"]');
-        if (article) article.scrollIntoView({block: 'start'});
-      });
+      if (c) openSaying(c);
     };
   });
   $('narratorBack').onclick = () => closeNarratorOverlay(true);
@@ -302,21 +314,29 @@ async function showNarrator(name, narrationRecord, chosen, context){
     runSearch(name, '', 'all', ['rijal']).catch(showSearchError);
     document.querySelector('.results-panel').scrollIntoView({behavior:'smooth', block:'start'});
   };
-  const openSaying = async c => {
+  async function openSaying(c) {
     const record = await loadRecord(c.i);
     if (!record) return;
     narrationReturn = narrationRecord;
     closeNarratorOverlay(false);
-    await openRecord(record, name, 'phrase', {scrollToHighlight: true});
+    await openRecord(record, presentNamePhrase(record, c.title || name), 'phrase', {scrollToHighlight: true});
     const backPanel = $('narratorPanel');
     backPanel.classList.add('narrator-inline');
     backPanel.hidden = false;
     backPanel.innerHTML = '<div class="narrator-actions"><button type="button" id="returnNarration">رجوع للرواية والسند</button></div>';
     $('returnNarration').onclick = () => openRecord(narrationReturn, '', 'all');
-  };
+  }
   panel.querySelectorAll('[data-open-saying]').forEach(btn => {
     btn.onclick = () => {
       const c = sayings.find(x => x.i === Number(btn.dataset.openSaying));
+      if (c) openSaying(c);
+    };
+  });
+  panel.querySelectorAll('[data-saying-i]').forEach(article => {
+    article.onclick = event => {
+      if (event.target.closest('button')) return;
+      if (window.getSelection && String(window.getSelection())) return;
+      const c = sayings.find(x => x.i === Number(article.dataset.sayingI));
       if (c) openSaying(c);
     };
   });
@@ -328,7 +348,7 @@ async function showNarrator(name, narrationRecord, chosen, context){
       if (panel.dataset.narratorName !== name) return;
       const box = panel.querySelector('[data-saying-text="' + c.i + '"]');
       if (box) box.innerHTML = record
-        ? S.highlightPhrase(record.text, name)
+        ? S.highlightPhrase(record.text, presentNamePhrase(record, c.title || name))
         : 'تعذر تحميل نص القول.';
     }).catch(() => {
       const box = panel.querySelector('[data-saying-text="' + c.i + '"]');
@@ -421,14 +441,22 @@ async function openRijalNarrator(group){
       (clueText ? '<br>قرائن تمييز بالسياق:<br>' + clueText : '') +
       '</p><div class="narrator-actions"><button type="button">' + (entry.book === 'رجال البرقي' ? 'فتح صفحة القائمة كاملة' : 'فتح صفحة الترجمة كاملة') + '</button></div>' +
       '<div class="rijal-text">جاري تحميل نص الترجمة…</div>';
-    article.querySelector('button').onclick = async () => {
+    article.title = 'اضغط الكارت للدخول إلى موضع الترجمة في الكتاب';
+    const openEntry = async () => {
       const record = await loadRecord(entry.i);
-      if (record) openRecord(record, group.name, 'phrase', {scrollToHighlight: true});
+      if (record) openRecord(record, presentNamePhrase(record, entry.title || group.name),
+        'phrase', {scrollToHighlight: true});
+    };
+    article.querySelector('button').onclick = openEntry;
+    article.onclick = event => {
+      if (event.target.closest('button')) return;
+      if (window.getSelection && String(window.getSelection())) return;
+      openEntry();
     };
     sources.appendChild(article);
     loadTranslationText(entry).then(text => {
       article.querySelector('.rijal-text').innerHTML =
-        S.highlightPhrase(text, group.name);
+        S.highlightPhrase(text, presentNamePhrase({text}, entry.title || group.name));
     }).catch(() => { article.querySelector('.rijal-text').textContent = 'تعذر تحميل نص الترجمة.'; });
   }
   try {
@@ -452,7 +480,7 @@ async function openRijalNarrator(group){
         S.escapeHtml(record.part) + ' · صفحة ' + S.escapeHtml(record.page) +
         '<br><span class="meta">' + S.escapeHtml(record.title) + '</span><br>' +
         S.highlight(S.snippet(record.text, group.name, 'phrase'), group.name, 'phrase');
-      btn.onclick = () => openRecord(record, group.name, 'phrase', {scrollToHighlight: true});
+      btn.onclick = () => openRecord(record, presentNamePhrase(record, group.name), 'phrase', {scrollToHighlight: true});
       list.appendChild(btn);
     }
     if (mentions.records.length > 30) {
